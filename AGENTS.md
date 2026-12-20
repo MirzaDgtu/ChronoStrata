@@ -2,16 +2,17 @@
 
 ## Project Structure
 
-The ChronoStrata workspace currently has no source files, tests, assets, or module manifest. The guidance below assumes Go development based on the workspace path. When adding the first package, update this guide with its purpose and location. If the project becomes an executable, document the command that starts it and any configuration it needs.
+The Go module lives in `apps/api`. Its internal packages implement domain transitions, pricing, PostgreSQL migrations and pooling, configuration and HTTP probes. Only `/livez` and `/readyz` are served. The draft business API lives in `packages/contracts/openapi.yaml`. Reserve `apps/web`, `apps/mobile` and `apps/worker` for their respective applications.
 
 ## Build and Development Commands
 
-Once a `go.mod` file exists, run these commands from the directory containing it:
+Run from the repository root with Go 1.25.1+, Docker Compose and Node 22.13+:
 
-- `go build ./...` compiles all packages in the module.
-- `go test ./...` runs the full test suite.
-- `go vet ./...` checks packages for common mistakes.
-- `go run .` starts the application if the root package is `main` and defines a `main` function.
+- `docker compose up -d --wait postgres` starts PostgreSQL. Set `POSTGRES_PORT` and match `DATABASE_URL` if port 5432 is busy.
+- `go -C apps/api run ./cmd/migrate` applies embedded migrations.
+- `go -C apps/api run ./cmd/api` starts the HTTP service. See `apps/api/config.example.env` for `HTTP_ADDR`, `DATABASE_URL` and HTTP timeouts. Export variables before starting.
+- Run `go -C apps/api build ./...`, `go -C apps/api test ./...` and `go -C apps/api vet ./...`. Set `TEST_DATABASE_URL` to a local test database to include PostgreSQL tests.
+- Run `npm ci`, `npm run api:lint` and `npm run test:api` for the API contract.
 
 ## Coding Style and Naming
 
@@ -23,7 +24,17 @@ Place tests beside the code they exercise in files ending in `_test.go`. Use Goâ
 
 ## Commits and Pull Requests
 
-This workspace has no Git history from which to infer a commit convention. Use a short imperative subject describing the change, such as `Add module manifest`. In a pull request, explain why the change is needed, link a related issue when one exists, and list the checks you ran with their results.
+Use a short imperative subject describing the change, such as `Add module manifest`. In a pull request, explain why the change is needed, link a related issue when one exists, and list the checks you ran with their results.
+
+## Agent Skills
+
+Project-scoped skills are stored in `.agents/skills/`, with pinned source revisions in `skills-lock.json`. The set covers the Superpowers development workflow, Go, PostgreSQL and OpenAPI, Docker, React/Next.js, Expo/EAS, and Playwright.
+
+- Run `npx skills install` to restore the pinned skills after cloning.
+- Run `npx skills list` to inspect the installed skills.
+- Run `npx skills update -p -y` to update the project set and lock file.
+- Invoke each relevant skill before its task. Start Go implementation with the applicable workflow and Go skills; start Expo/EAS work with `expo-overview`.
+- Remote deployments, store submissions, paid provider operations, destructive Docker commands, and other hard-to-reverse actions require an explicit user request.
 
 ## graphify
 

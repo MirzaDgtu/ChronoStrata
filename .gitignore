@@ -20,7 +20,12 @@ go.work.sum
 # Generated knowledge graph
 graphify-out/
 
+# Agent execution scratch
+.superpowers/
+
 # OS junk
 Thumbs.db
 Desktop.ini
 .DS_Store
+
+node_modules/

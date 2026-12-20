@@ -1,0 +1,1074 @@
+openapi: 3.1.0
+info:
+  title: ChronoStrata
+  version: 0.1.0
+  description: |
+    Draft only. Guest access is restricted to resources owned by the session.
+    Staff actions require operator or administrator rights and resource access.
+    An x-role of administrator requires administrator rights.
+    Replay of the same key and payload returns the original outcome.
+    Key reuse with different input returns 409.
+servers:
+  - url: /api/v1
+components:
+  securitySchemes:
+    Guest: { type: http, scheme: bearer, description: Guest session token }
+    Staff: { type: http, scheme: bearer, description: Staff access token }
+    Signature: { type: apiKey, in: header, name: X-Signature, description: Provider signature over the raw request body }
+  parameters:
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      schema: { type: string, minLength: 1 }
+    Id:
+      name: id
+      in: path
+      required: true
+      schema: { $ref: '#/components/schemas/Id' }
+  responses:
+    Problem:
+      description: Request failed. Use code for programmatic handling.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+  schemas:
+    Id: { type: string, format: uuid }
+    Time: { type: string, format: date-time }
+    Text: { type: string, minLength: 1 }
+    Count: { type: integer, minimum: 1 }
+    Quantity: { type: integer, minimum: 0 }
+    Money: { type: integer, format: int64, minimum: 0, description: Currency minor units }
+    Currency: { type: string, pattern: '^[A-Z]{3}$', description: ISO 4217 }
+    BasisPoints: { type: integer, minimum: 0, maximum: 10000, description: 10000 means 100 percent }
+    Problem:
+      type: object
+      required: [status, title, code]
+      properties:
+        status: { type: integer, minimum: 400, maximum: 599 }
+        title: { type: string }
+        code: { type: string }
+        detail: { type: string }
+    Resolution: { type: string, enum: [reserve_again, refund, cancel] }
+    Role: { type: string, enum: [operator, administrator] }
+    ModelState: { type: string, enum: [uploaded, processing, awaiting_confirmation, ready, rejected, superseded] }
+    QuoteState: { type: string, enum: [draft, pending_operator, offered, accepted, rejected, expired, superseded] }
+    OrderState: { type: string, enum: [awaiting_payment, queued, in_production, quality_control, ready_to_ship, shipped, completed, cancelled, manual_review] }
+    PaymentState: { type: string, enum: [pending, succeeded, failed, cancelled, requires_review] }
+    RefundState: { type: string, enum: [pending, processing, succeeded, failed, requires_review] }
+    JobState: { type: string, enum: [queued, assigned, printing, completed, failed, cancelled] }
+    AttemptState: { type: string, enum: [created, running, succeeded, failed, cancelled] }
+    ShipmentState: { type: string, enum: [pending, handed_to_carrier, in_transit, delivered, failed, returned, cancelled] }
+    ReservationState: { type: string, enum: [active, consumed, released, expired] }
+    Session:
+      type: object
+      required: [token, expiresAt]
+      properties:
+        token: { $ref: '#/components/schemas/Text' }
+        expiresAt: { $ref: '#/components/schemas/Time' }
+    Model:
+      type: object
+      required: [id, state]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        state: { $ref: '#/components/schemas/ModelState' }
+    Part:
+      type: object
+      required: [partId, quantity]
+      properties:
+        partId: { $ref: '#/components/schemas/Id' }
+        quantity: { $ref: '#/components/schemas/Count' }
+    QuoteRequest:
+      type: object
+      required: [modelVersionId, parts]
+      properties:
+        modelVersionId: { $ref: '#/components/schemas/Id' }
+        parts: { type: array, minItems: 1, items: { $ref: '#/components/schemas/Part' } }
+    Estimate:
+      type: object
+      required: [id, state, currency, estimatedPartyPrice]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        state: { $ref: '#/components/schemas/QuoteState' }
+        currency: { $ref: '#/components/schemas/Currency' }
+        estimatedPartyPrice: { $ref: '#/components/schemas/Money' }
+    Total:
+      type: object
+      required: [currency, partyPrice, delivery, grandTotal]
+      properties:
+        currency: { $ref: '#/components/schemas/Currency' }
+        partyPrice: { $ref: '#/components/schemas/Money' }
+        delivery: { $ref: '#/components/schemas/Money' }
+        grandTotal: { $ref: '#/components/schemas/Money' }
+    Offer:
+      type: object
+      required: [id, state, modelVersionId, total, expiresAt]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        state: { $ref: '#/components/schemas/QuoteState' }
+        modelVersionId: { $ref: '#/components/schemas/Id' }
+        total: { $ref: '#/components/schemas/Total' }
+        expiresAt: { $ref: '#/components/schemas/Time' }
+    Review:
+      type: object
+      required: [tariffProfileId, total, expiresAt, reason]
+      properties:
+        tariffProfileId: { $ref: '#/components/schemas/Id' }
+        total: { $ref: '#/components/schemas/Total' }
+        expiresAt: { $ref: '#/components/schemas/Time' }
+        reason: { $ref: '#/components/schemas/Text' }
+    Acceptance:
+      type: object
+      required: [reservationId]
+      properties:
+        reservationId: { $ref: '#/components/schemas/Id' }
+    Checkout:
+      type: object
+      required: [quoteVersionId, deliveryAddress]
+      properties:
+        quoteVersionId: { $ref: '#/components/schemas/Id' }
+        deliveryAddress: { $ref: '#/components/schemas/Text' }
+    Order:
+      type: object
+      required: [id, state, quoteVersionId, total]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        state: { $ref: '#/components/schemas/OrderState' }
+        quoteVersionId: { $ref: '#/components/schemas/Id' }
+        total: { $ref: '#/components/schemas/Total' }
+    Reason:
+      type: object
+      required: [reason]
+      properties:
+        reason: { $ref: '#/components/schemas/Text' }
+    PaymentEvent:
+      type: object
+      required: [eventId, paymentId, state, amount, currency]
+      properties:
+        eventId: { $ref: '#/components/schemas/Text' }
+        paymentId: { $ref: '#/components/schemas/Id' }
+        state: { $ref: '#/components/schemas/PaymentState' }
+        amount: { $ref: '#/components/schemas/Money' }
+        currency: { $ref: '#/components/schemas/Currency' }
+    Payment:
+      type: object
+      required: [id, state]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        state: { $ref: '#/components/schemas/PaymentState' }
+    RefundRequest:
+      type: object
+      required: [amount, currency, reason]
+      properties:
+        amount: { $ref: '#/components/schemas/Money' }
+        currency: { $ref: '#/components/schemas/Currency' }
+        reason: { $ref: '#/components/schemas/Text' }
+    Refund:
+      type: object
+      required: [id, state]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        state: { $ref: '#/components/schemas/RefundState' }
+    Resolve:
+      type: object
+      required: [action, reason]
+      properties:
+        action: { $ref: '#/components/schemas/Resolution' }
+        reason: { $ref: '#/components/schemas/Text' }
+    Slot:
+      type: object
+      required: [printerId, startsAt, endsAt, spoolId, milligrams]
+      properties:
+        printerId: { $ref: '#/components/schemas/Id' }
+        startsAt: { $ref: '#/components/schemas/Time' }
+        endsAt: { $ref: '#/components/schemas/Time' }
+        spoolId: { $ref: '#/components/schemas/Id' }
+        milligrams: { $ref: '#/components/schemas/Count' }
+    Reserve:
+      type: object
+      required: [quoteVersionId, slots, expiresAt]
+      properties:
+        quoteVersionId: { $ref: '#/components/schemas/Id' }
+        slots: { type: array, minItems: 1, items: { $ref: '#/components/schemas/Slot' } }
+        expiresAt: { $ref: '#/components/schemas/Time' }
+    Reservation:
+      type: object
+      required: [id, state]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        state: { $ref: '#/components/schemas/ReservationState' }
+    StaffAccount:
+      type: object
+      required: [email, role]
+      properties:
+        email: { $ref: '#/components/schemas/Text' }
+        role: { $ref: '#/components/schemas/Role' }
+    Printer:
+      type: object
+      required: [name]
+      properties:
+        name: { $ref: '#/components/schemas/Text' }
+    Profile:
+      type: object
+      required: [printerId, name]
+      properties:
+        printerId: { $ref: '#/components/schemas/Id' }
+        name: { $ref: '#/components/schemas/Text' }
+    Spool:
+      type: object
+      required: [material, milligrams]
+      properties:
+        material: { $ref: '#/components/schemas/Text' }
+        milligrams: { $ref: '#/components/schemas/Count' }
+    Tariff:
+      type: object
+      required: [currency, pricePerKilogram, machineHourlyRate, laborHourlyRate, packaging, minimumPartyPrice, fixedPaymentFee, defectBasisPoints, marginBasisPoints, paymentBasisPoints, taxBasisPoints]
+      properties:
+        currency: { $ref: '#/components/schemas/Currency' }
+        pricePerKilogram: { $ref: '#/components/schemas/Money' }
+        machineHourlyRate: { $ref: '#/components/schemas/Money' }
+        laborHourlyRate: { $ref: '#/components/schemas/Money' }
+        packaging: { $ref: '#/components/schemas/Money' }
+        minimumPartyPrice: { $ref: '#/components/schemas/Money' }
+        fixedPaymentFee: { $ref: '#/components/schemas/Money' }
+        defectBasisPoints: { $ref: '#/components/schemas/BasisPoints' }
+        marginBasisPoints: { $ref: '#/components/schemas/BasisPoints' }
+        paymentBasisPoints: { $ref: '#/components/schemas/BasisPoints' }
+        taxBasisPoints: { $ref: '#/components/schemas/BasisPoints' }
+    Resource:
+      type: object
+      required: [id]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+    JobPlan:
+      type: object
+      required: [orderId, printerId, parts]
+      properties:
+        orderId: { $ref: '#/components/schemas/Id' }
+        printerId: { $ref: '#/components/schemas/Id' }
+        parts: { type: array, minItems: 1, items: { $ref: '#/components/schemas/Part' } }
+    Job:
+      type: object
+      required: [id, state]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        state: { $ref: '#/components/schemas/JobState' }
+    Result:
+      type: object
+      required: [partId, good, defective]
+      properties:
+        partId: { $ref: '#/components/schemas/Id' }
+        good: { $ref: '#/components/schemas/Quantity' }
+        defective: { $ref: '#/components/schemas/Quantity' }
+    AttemptReport:
+      type: object
+      required: [state, parts]
+      properties:
+        state: { $ref: '#/components/schemas/AttemptState' }
+        parts: { type: array, minItems: 1, items: { $ref: '#/components/schemas/Result' } }
+    Attempt:
+      type: object
+      required: [id, state]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        state: { $ref: '#/components/schemas/AttemptState' }
+    Quality:
+      type: object
+      required: [approved, reason]
+      properties:
+        approved: { type: boolean }
+        reason: { $ref: '#/components/schemas/Text' }
+    ShipmentRequest:
+      type: object
+      required: [orderId]
+      properties:
+        orderId: { $ref: '#/components/schemas/Id' }
+    Shipment:
+      type: object
+      required: [id, state]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        state: { $ref: '#/components/schemas/ShipmentState' }
+    Tracking:
+      type: object
+      required: [carrier, trackingNumber]
+      properties:
+        carrier: { $ref: '#/components/schemas/Text' }
+        trackingNumber: { $ref: '#/components/schemas/Text' }
+paths:
+  /guest/sessions:
+    post:
+      operationId: createSession
+      summary: Start a guest session
+      description: Start a guest session.
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Session' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+        '500': { $ref: '#/components/responses/Problem' }
+  /models:
+    post:
+      operationId: uploadModel
+      summary: Upload a model for processing
+      description: Upload a model for processing.
+      security: [{ Guest: [] }]
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema: { type: string, format: binary }
+      responses:
+        '202':
+          description: Accepted for processing
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Model' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+        '500': { $ref: '#/components/responses/Problem' }
+  /models/{id}/versions:
+    post:
+      operationId: uploadVersion
+      summary: Upload a replacement and supersede unaccepted offers
+      description: Upload a replacement and supersede unaccepted offers.
+      security: [{ Guest: [] }]
+      parameters:
+        - $ref: '#/components/parameters/Id'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema: { type: string, format: binary }
+      responses:
+        '202':
+          description: Accepted for processing
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Model' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+        '500': { $ref: '#/components/responses/Problem' }
+  /models/{id}:
+    get:
+      operationId: getModel
+      summary: Read model processing status
+      description: Read model processing status.
+      security: [{ Guest: [] }]
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Model' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '500': { $ref: '#/components/responses/Problem' }
+  /model-versions/{id}/confirm:
+    post:
+      operationId: confirmModel
+      summary: Confirm dimensions of a specific model version
+      description: Confirm dimensions of a specific model version.
+      security: [{ Guest: [] }]
+      parameters:
+        - $ref: '#/components/parameters/Id'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Model' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+        '500': { $ref: '#/components/responses/Problem' }
+  /quotes:
+    post:
+      operationId: createQuote
+      summary: Request a preliminary estimate excluding delivery
+      description: Request a preliminary estimate excluding delivery.
+      security: [{ Guest: [] }]
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/QuoteRequest' }
+      responses:
+        '202':
+          description: Accepted for processing
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Estimate' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+        '500': { $ref: '#/components/responses/Problem' }
+  /quotes/{id}:
+    get:
+      operationId: getQuote
+      summary: Read preliminary pricing and review status
+      description: Read preliminary pricing and review status.
+      security: [{ Guest: [] }]
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Estimate' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '500': { $ref: '#/components/responses/Problem' }
+  /quote-versions/{id}:
+    get:
+      operationId: getOffer
+      summary: Read a binding offer including delivery
+      description: Read a binding offer including delivery.
+      security: [{ Guest: [] }]
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Offer' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '500': { $ref: '#/components/responses/Problem' }
+  /quote-versions/{id}/accept:
+    post:
+      operationId: acceptQuote
+      summary: Atomically accept an unexpired immutable offer and consume its reservation or return 409
+      description: Atomically accept an unexpired immutable offer and consume its reservation or return 409.
+      security: [{ Guest: [] }]
+      parameters:
+        - $ref: '#/components/parameters/Id'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Acceptance' }
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Offer' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+        '500': { $ref: '#/components/responses/Problem' }
+  /checkout:
+    post:
+      operationId: checkout
+      summary: Place an order from an accepted quote version
+      description: Place an order from an accepted quote version.
+      security: [{ Guest: [] }]
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Checkout' }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Order' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+        '500': { $ref: '#/components/responses/Problem' }
+  /orders/{id}:
+    get:
+      operationId: getOrder
+      summary: Read order status and accepted total
+      description: Read order status and accepted total.
+      security: [{ Guest: [] }]
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Order' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '500': { $ref: '#/components/responses/Problem' }
+  /orders/{id}/cancel:
+    post:
+      operationId: cancelOrder
+      summary: Cancel before production starts
+      description: Cancel before production starts.
+      security: [{ Guest: [] }]
+      parameters:
+        - $ref: '#/components/parameters/Id'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Reason' }
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Order' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+        '500': { $ref: '#/components/responses/Problem' }
+  /payments/webhook:
+    post:
+      operationId: paymentWebhook
+      summary: Verify signature before processing and acknowledge duplicate eventId without repeating effects
+      description: Verify signature before processing and acknowledge duplicate eventId without repeating effects. Late payments require review.
+      security: [{ Signature: [] }]
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PaymentEvent' }
+      responses:
+        '202':
+          description: Accepted for processing
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Payment' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+        '500': { $ref: '#/components/responses/Problem' }
+  /operator/quotes/{id}/review:
+    post:
+      operationId: reviewQuote
+      summary: Review and issue an offer
+      description: Review and issue an offer.
+      security: [{ Staff: [] }]
+      x-role: operator
+      parameters:
+        - $ref: '#/components/parameters/Id'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Review' }
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Offer' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+        '500': { $ref: '#/components/responses/Problem' }
+  /operator/quotes/{id}/versions:
+    post:
+      operationId: reviseQuote
+      summary: Issue a new version preserving prior snapshots
+      description: Issue a new version preserving prior snapshots.
+      security: [{ Staff: [] }]
+      x-role: operator
+      parameters:
+        - $ref: '#/components/parameters/Id'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Review' }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Offer' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+        '500': { $ref: '#/components/responses/Problem' }
+  /operator/orders/{id}:
+    get:
+      operationId: inspectOrder
+      summary: Inspect an order
+      description: Inspect an order.
+      security: [{ Staff: [] }]
+      x-role: operator
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Order' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '500': { $ref: '#/components/responses/Problem' }
+  /operator/orders/{id}/cancel:
+    post:
+      operationId: cancelByOperator
+      summary: Record operator cancellation
+      description: Record operator cancellation.
+      security: [{ Staff: [] }]
+      x-role: operator
+      parameters:
+        - $ref: '#/components/parameters/Id'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Reason' }
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Order' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+        '500': { $ref: '#/components/responses/Problem' }
+  /operator/payments/{id}/refunds:
+    post:
+      operationId: refundPayment
+      summary: Request a refund
+      description: Request a refund.
+      security: [{ Staff: [] }]
+      x-role: operator
+      parameters:
+        - $ref: '#/components/parameters/Id'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RefundRequest' }
+      responses:
+        '202':
+          description: Accepted for processing
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Refund' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+        '500': { $ref: '#/components/responses/Problem' }
+  /operator/payments/{id}/reconcile:
+    post:
+      operationId: reconcilePayment
+      summary: Resolve late payment under manual review
+      description: Resolve late payment under manual review.
+      security: [{ Staff: [] }]
+      x-role: operator
+      parameters:
+        - $ref: '#/components/parameters/Id'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Resolve' }
+      responses:
+        '202':
+          description: Accepted for processing
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Payment' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+        '500': { $ref: '#/components/responses/Problem' }
+  /operator/reservations:
+    post:
+      operationId: reserve
+      summary: Reserve printer intervals and spool quantities or return 409 on conflict
+      description: Reserve printer intervals and spool quantities or return 409 on conflict.
+      security: [{ Staff: [] }]
+      x-role: operator
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Reserve' }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Reservation' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+        '500': { $ref: '#/components/responses/Problem' }
+  /operator/reservations/{id}/release:
+    post:
+      operationId: releaseReservation
+      summary: Release an active reservation
+      description: Release an active reservation.
+      security: [{ Staff: [] }]
+      x-role: operator
+      parameters:
+        - $ref: '#/components/parameters/Id'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Reason' }
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Reservation' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+        '500': { $ref: '#/components/responses/Problem' }
+  /operator/staff:
+    post:
+      operationId: createStaff
+      summary: Register a staff member
+      description: Register a staff member.
+      security: [{ Staff: [] }]
+      x-role: administrator
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/StaffAccount' }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Resource' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+        '500': { $ref: '#/components/responses/Problem' }
+  /operator/tariffs:
+    post:
+      operationId: createTariff
+      summary: Publish a tariff version
+      description: Publish a tariff version.
+      security: [{ Staff: [] }]
+      x-role: administrator
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Tariff' }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Resource' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+        '500': { $ref: '#/components/responses/Problem' }
+  /operator/printers:
+    post:
+      operationId: createPrinter
+      summary: Register a printer
+      description: Register a printer.
+      security: [{ Staff: [] }]
+      x-role: administrator
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Printer' }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Resource' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+        '500': { $ref: '#/components/responses/Problem' }
+  /operator/profiles:
+    post:
+      operationId: createProfile
+      summary: Add a printer profile
+      description: Add a printer profile.
+      security: [{ Staff: [] }]
+      x-role: administrator
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Profile' }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Resource' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+        '500': { $ref: '#/components/responses/Problem' }
+  /operator/spools:
+    post:
+      operationId: createSpool
+      summary: Register a spool
+      description: Register a spool.
+      security: [{ Staff: [] }]
+      x-role: administrator
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Spool' }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Resource' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+        '500': { $ref: '#/components/responses/Problem' }
+  /operator/jobs:
+    post:
+      operationId: createJob
+      summary: Plan one print bed
+      description: Plan one print bed.
+      security: [{ Staff: [] }]
+      x-role: operator
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/JobPlan' }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Job' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+        '500': { $ref: '#/components/responses/Problem' }
+  /operator/jobs/{id}/attempts:
+    post:
+      operationId: recordAttempt
+      summary: Record good and defective quantities per part
+      description: Record good and defective quantities per part.
+      security: [{ Staff: [] }]
+      x-role: operator
+      parameters:
+        - $ref: '#/components/parameters/Id'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AttemptReport' }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Attempt' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+        '500': { $ref: '#/components/responses/Problem' }
+  /operator/orders/{id}/quality:
+    post:
+      operationId: checkQuality
+      summary: Record inspection after all part quantities are fulfilled
+      description: Record inspection after all part quantities are fulfilled.
+      security: [{ Staff: [] }]
+      x-role: operator
+      parameters:
+        - $ref: '#/components/parameters/Id'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Quality' }
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Order' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+        '500': { $ref: '#/components/responses/Problem' }
+  /operator/shipments:
+    post:
+      operationId: createShipment
+      summary: Prepare a complete inspected order for shipment
+      description: Prepare a complete inspected order for shipment.
+      security: [{ Staff: [] }]
+      x-role: operator
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ShipmentRequest' }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Shipment' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+        '500': { $ref: '#/components/responses/Problem' }
+  /operator/shipments/{id}/tracking:
+    post:
+      operationId: setTracking
+      summary: Enter carrier tracking manually
+      description: Enter carrier tracking manually.
+      security: [{ Staff: [] }]
+      x-role: operator
+      parameters:
+        - $ref: '#/components/parameters/Id'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Tracking' }
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Shipment' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+        '500': { $ref: '#/components/responses/Problem' }
