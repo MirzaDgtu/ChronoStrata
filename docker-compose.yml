@@ -15,5 +15,36 @@ services:
       timeout: 2s
       retries: 30
 
+  s3:
+    image: minio/minio@sha256:14cea493d9a34af32f524e538b8346cf79f3321eff8e708c1e2960462bd8936e
+    command: server /data
+    environment: &s3-env
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-chronostrata}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-chronostrata-local}
+    ports:
+      - "127.0.0.1:${S3_PORT:-59000}:9000"
+    volumes:
+      - s3-data:/data
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+
+  s3-init:
+    image: minio/mc@sha256:a7fe349ef4bd8521fb8497f55c6042871b2ae640607cf99d9bede5e9bdf11727
+    depends_on:
+      s3:
+        condition: service_healthy
+    environment: *s3-env
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        mc alias set local http://s3:9000 "$$MINIO_ROOT_USER" "$$MINIO_ROOT_PASSWORD"
+        mc mb --ignore-existing local/models
+        mc anonymous set none local/models
+        mc version enable local/models
+
 volumes:
   postgres-data:
+  s3-data:

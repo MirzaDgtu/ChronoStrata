@@ -3,10 +3,19 @@
   "private": true,
   "scripts": {
     "api:lint": "redocly lint packages/contracts/openapi.yaml",
-    "test:api": "node --test scripts/openapi.test.mjs"
+    "test:api": "node --test scripts/openapi.test.mjs",
+    "api:generate": "node scripts/generate-client.mjs",
+    "api:check": "node scripts/generate-client.mjs --check",
+    "test:client": "tsc --noEmit --strict --target ES2022 --module ESNext --moduleResolution bundler packages/api-client/client.test.ts && node --experimental-strip-types --test scripts/client.test.mjs"
   },
   "devDependencies": {
     "@redocly/cli": "^2.97.0",
+    "openapi-typescript": "^7.13.0",
+    "typescript": "^5.9.3",
     "yaml": "^2.9.1"
-  }
+  },
+  "dependencies": {
+    "openapi-fetch": "^0.17.0"
+  },
+  "type": "module"
 }

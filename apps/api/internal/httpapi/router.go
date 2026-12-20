@@ -1,6 +1,8 @@
 package httpapi
 
 import (
+	"context"
+	"crypto/rand"
 	"log/slog"
 	"net/http"
 	"time"
@@ -11,15 +13,15 @@ import (
 
 func NewRouter(db Pinger, logger *slog.Logger) http.Handler {
 	r := chi.NewRouter()
-	r.Use(middleware.RequestID)
 	r.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			start := time.Now()
-			id := middleware.GetReqID(r.Context())
+			id := rand.Text()
+			r = r.WithContext(context.WithValue(r.Context(), middleware.RequestIDKey, id))
 			w.Header().Set("X-Request-Id", id)
 			response := middleware.NewWrapResponseWriter(w, r.ProtoMajor)
 			next.ServeHTTP(response, r)
-			logger.InfoContext(r.Context(), "request", "request_id", id, "method", r.Method, "path", r.URL.Path, "status", response.Status(), "duration", time.Since(start))
+			logger.InfoContext(r.Context(), "request", "request_id", id, "method", r.Method, "route", chi.RouteContext(r.Context()).RoutePattern(), "status", response.Status(), "duration", time.Since(start))
 		})
 	})
 	r.Get("/livez", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })

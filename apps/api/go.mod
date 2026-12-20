@@ -1,6 +1,6 @@
 module github.com/MirzaDgtu/ChronoStrata
 
-go 1.25.1
+go 1.27.5
 
 require (
 	github.com/go-chi/chi/v5 v5.5.0

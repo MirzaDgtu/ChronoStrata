@@ -202,6 +202,16 @@ func createFixture(t *testing.T, db *sql.DB) testFixture {
 
 func newTestDatabase(t *testing.T) *sql.DB {
 	t.Helper()
+	db, err := sql.Open("pgx", testDatabaseURL(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	return db
+}
+
+func testDatabaseURL(t *testing.T) string {
+	t.Helper()
 	databaseURL := os.Getenv("TEST_DATABASE_URL")
 	if databaseURL == "" {
 		t.Skip("TEST_DATABASE_URL is not set")
@@ -226,17 +236,11 @@ func newTestDatabase(t *testing.T) *sql.DB {
 	query := parsed.Query()
 	query.Set("search_path", schema)
 	parsed.RawQuery = query.Encode()
-	db, err := sql.Open("pgx", parsed.String())
-	if err != nil {
-		root.Close()
-		t.Fatalf("open test database: %v", err)
-	}
 	t.Cleanup(func() {
-		db.Close()
 		defer root.Close()
 		if _, err := root.ExecContext(context.Background(), `DROP SCHEMA `+schema+` CASCADE`); err != nil {
 			t.Errorf("drop test schema: %v", err)
 		}
 	})
-	return db
+	return parsed.String()
 }

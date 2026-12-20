@@ -22,6 +22,7 @@ func TestProbes(t *testing.T) {
 		ping   pingFunc
 	}{
 		{"/livez", 200, nil}, {"/missing", 404, nil},
+		{"/access/secret", 404, nil},
 		{"/readyz", 200, func(context.Context) error { return nil }},
 		{"/readyz", 503, func(context.Context) error { return errors.New("secret") }},
 		{"/readyz", 503, func(ctx context.Context) error {
@@ -36,7 +37,9 @@ func TestProbes(t *testing.T) {
 		var logs bytes.Buffer
 		r := NewRouter(tc.ping, slog.New(slog.NewJSONHandler(&logs, nil)))
 		w := httptest.NewRecorder()
-		r.ServeHTTP(w, httptest.NewRequest("GET", tc.path+"?key=secret", nil))
+		req := httptest.NewRequest("GET", tc.path+"?key=secret", nil)
+		req.Header.Set("X-Request-Id", "secret")
+		r.ServeHTTP(w, req)
 		id := w.Header().Get("X-Request-Id")
 		if w.Code != tc.status || id == "" || !strings.Contains(logs.String(), id) || strings.Contains(logs.String()+w.Body.String(), "secret") {
 			t.Errorf("%s: %d, logs %s", tc.path, w.Code, logs.String())

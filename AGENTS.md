@@ -6,13 +6,16 @@ The Go module lives in `apps/api`. Its internal packages implement domain transi
 
 ## Build and Development Commands
 
-Run from the repository root with Go 1.25.1+, Docker Compose and Node 22.13+:
+Run from the repository root with Go 1.27.5+, Docker Compose and Node 22.13+:
 
 - `docker compose up -d --wait postgres` starts PostgreSQL. Set `POSTGRES_PORT` and match `DATABASE_URL` if port 5432 is busy.
+- `docker compose up -d s3-init` starts MinIO and initializes the private, versioned models bucket. Check `docker compose logs s3-init`.
+- `apps/api/internal/postgres/queue.go` implements jobs and transactional outbox delivery. Use the business transaction for outbox inserts. Consumers must tolerate redelivery.
 - `go -C apps/api run ./cmd/migrate` applies embedded migrations.
 - `go -C apps/api run ./cmd/api` starts the HTTP service. See `apps/api/config.example.env` for `HTTP_ADDR`, `DATABASE_URL` and HTTP timeouts. Export variables before starting.
 - Run `go -C apps/api build ./...`, `go -C apps/api test ./...` and `go -C apps/api vet ./...`. Set `TEST_DATABASE_URL` to a local test database to include PostgreSQL tests.
 - Run `npm ci`, `npm run api:lint` and `npm run test:api` for the API contract.
+- After editing OpenAPI run `npm run api:generate` and commit `packages/api-client/schema.d.ts`. Run `npm run api:check` and `npm run test:client` to verify the shared client.
 
 ## Coding Style and Naming
 
