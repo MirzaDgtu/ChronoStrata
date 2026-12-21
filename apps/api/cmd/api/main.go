@@ -9,6 +9,7 @@ import (
 	"os/signal"
 	"syscall"
 
+	"github.com/MirzaDgtu/ChronoStrata/internal/access"
 	"github.com/MirzaDgtu/ChronoStrata/internal/config"
 	"github.com/MirzaDgtu/ChronoStrata/internal/httpapi"
 	"github.com/MirzaDgtu/ChronoStrata/internal/postgres"
@@ -34,8 +35,19 @@ func run(logger *slog.Logger) error {
 		return errors.New("cannot initialize pool, check DATABASE_URL")
 	}
 	defer pool.Close()
+	service, err := access.New(ctx, pool)
+	if err != nil {
+		return err
+	}
+	cleanup, cancelCleanup := context.WithCancel(ctx)
+	stopped := make(chan struct{})
+	go func() {
+		defer close(stopped)
+		service.RunCleanup(cleanup, func() { logger.Warn("access cleanup failed") })
+	}()
+	defer func() { cancelCleanup(); <-stopped }()
 	server := &http.Server{
-		Addr: cfg.HTTPAddr, Handler: httpapi.NewRouter(pool, logger),
+		Addr: cfg.HTTPAddr, Handler: httpapi.NewRouter(pool, logger, service.Register),
 		ReadHeaderTimeout: cfg.ReadHeaderTimeout, ReadTimeout: cfg.ReadTimeout,
 		WriteTimeout: cfg.WriteTimeout, IdleTimeout: cfg.IdleTimeout,
 	}

@@ -2,7 +2,7 @@
 
 ## Project Structure
 
-The Go module lives in `apps/api`. Its internal packages implement domain transitions, pricing, PostgreSQL migrations and pooling, configuration and HTTP probes. Only `/livez` and `/readyz` are served. The draft business API lives in `packages/contracts/openapi.yaml`. Reserve `apps/web`, `apps/mobile` and `apps/worker` for their respective applications.
+The Go module lives in `apps/api`. Its internal packages implement domain transitions, pricing, PostgreSQL migrations and pooling, configuration and HTTP probes. `internal/access` serves sessions, guest links, staff registration and private models under `/api/v1`. Other business endpoints in `packages/contracts/openapi.yaml` are drafts. Reserve `apps/web`, `apps/mobile` and `apps/worker` for their respective applications.
 
 ## Build and Development Commands
 
@@ -10,6 +10,7 @@ Run from the repository root with Go 1.27.5+, Docker Compose and Node 22.13+:
 
 - `docker compose up -d --wait postgres` starts PostgreSQL. Set `POSTGRES_PORT` and match `DATABASE_URL` if port 5432 is busy.
 - `docker compose up -d s3-init` starts MinIO and initializes the private, versioned models bucket. Check `docker compose logs s3-init`.
+- Use `TEST_S3=1` together with `TEST_DATABASE_URL` only against local test services. `internal/testdb` isolates schemas. Upload tests create and clean a temporary bucket. Read files by storage key and version ID together.
 - `apps/api/internal/postgres/queue.go` implements jobs and transactional outbox delivery. Use the business transaction for outbox inserts. Consumers must tolerate redelivery.
 - `go -C apps/api run ./cmd/migrate` applies embedded migrations.
 - `go -C apps/api run ./cmd/api` starts the HTTP service. See `apps/api/config.example.env` for `HTTP_ADDR`, `DATABASE_URL` and HTTP timeouts. Export variables before starting.

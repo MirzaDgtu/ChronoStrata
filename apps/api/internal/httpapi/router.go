@@ -11,7 +11,7 @@ import (
 	"github.com/go-chi/chi/v5/middleware"
 )
 
-func NewRouter(db Pinger, logger *slog.Logger) http.Handler {
+func NewRouter(db Pinger, logger *slog.Logger, routes ...func(chi.Router)) http.Handler {
 	r := chi.NewRouter()
 	r.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -26,5 +26,8 @@ func NewRouter(db Pinger, logger *slog.Logger) http.Handler {
 	})
 	r.Get("/livez", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
 	r.Get("/readyz", readiness(db))
+	for _, register := range routes {
+		r.Route("/api/v1", register)
+	}
 	return r
 }
