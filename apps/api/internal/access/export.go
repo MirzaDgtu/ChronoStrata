@@ -1,0 +1,64 @@
+package access
+
+import (
+	"bytes"
+	"encoding/binary"
+	"errors"
+	"math"
+	"net/http"
+	"os"
+
+	"github.com/MirzaDgtu/ChronoStrata/internal/geometry"
+	"github.com/go-chi/chi/v5"
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+)
+
+// Export only the paid mesh, never embedded user profiles, macros or toolpaths.
+func (s *Service) exportPart(w http.ResponseWriter, r *http.Request, a actor) int {
+	if os.Getenv("PILOT_MODE") != "test" {
+		return 503
+	}
+	id, err := uuid.Parse(chi.URLParam(r, "id"))
+	if err != nil {
+		return 400
+	}
+	part := r.URL.Query().Get("partId")
+	var m geometry.Model
+	err = s.db.QueryRow(r.Context(), `SELECT v.metadata FROM orders o JOIN quotes q ON q.id=o.quote_id
+ JOIN model_versions v ON v.id=q.model_version_id JOIN quote_items i ON i.quote_id=q.id
+ JOIN payments p ON p.order_id=o.id WHERE o.id=$1 AND i.part_key=$2 AND p.state='succeeded'
+ AND o.state IN ('queued','in_production','quality_control')`, id.String(), part).Scan(&m)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return 404
+	}
+	if err != nil {
+		return 500
+	}
+	for _, p := range m.Parts {
+		if p.ID != part {
+			continue
+		}
+		if p.Start < 0 || p.Count <= 0 || p.Count%3 != 0 || p.Start > len(m.Positions)/3-p.Count {
+			return 500
+		}
+		buf := bytes.NewBuffer(make([]byte, 80))
+		_ = binary.Write(buf, binary.LittleEndian, uint32(p.Count/3))
+		for i := p.Start * 3; i < (p.Start+p.Count)*3; i += 9 {
+			var face [50]byte
+			for j, x := range m.Positions[i : i+9] {
+				binary.LittleEndian.PutUint32(face[12+j*4:], math.Float32bits(float32(x)))
+			}
+			buf.Write(face[:])
+		}
+		_, err = s.db.Exec(r.Context(), "INSERT INTO pilot_audit(actor_id,operation,resource_id,reason) VALUES($1,'export_part',$2,$3)", a.id, id.String(), part)
+		if err != nil {
+			return 500
+		}
+		w.Header().Set("Content-Type", "model/stl")
+		w.Header().Set("Content-Disposition", "attachment; filename=part.stl")
+		_, _ = w.Write(buf.Bytes())
+		return 0
+	}
+	return 404
+}

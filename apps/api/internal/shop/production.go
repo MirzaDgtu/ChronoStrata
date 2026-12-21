@@ -147,8 +147,8 @@ func consumeReprint(r *request, quoteID, partID string, remaining int) error {
 
 func quality(r *request) (any, error) {
 	in, err := parse[struct {
-		Approved bool
-		Reason   string
+		Approved, DimensionsOK, ColorsOK, Packed bool
+		Reason                                   string
 	}](r)
 	if err != nil || r.reason == "" {
 		return nil, invalid
@@ -162,6 +162,9 @@ func quality(r *request) (any, error) {
 	}
 	if !in.Approved {
 		return o, nil
+	}
+	if !in.DimensionsOK || !in.ColorsOK || !in.Packed {
+		return nil, invalid
 	}
 	var correct bool
 	err = r.row(`SELECT NOT EXISTS(SELECT FROM quote_items i WHERE i.quote_id=$1 AND i.quantity<>(
@@ -245,6 +248,27 @@ func delay(r *request) (any, error) {
 	}
 	return loadOrder(r, o.ID)
 }
+func delivered(r *request) (any, error) {
+	if r.reason == "" {
+		return nil, invalid
+	}
+	var orderID string
+	if err := r.row("SELECT order_id FROM shipments WHERE id=$1 AND state='in_transit'", r.id).Scan(&orderID); err != nil {
+		return nil, err
+	}
+	o, err := loadOrder(r, orderID)
+	if err != nil {
+		return nil, err
+	}
+	if o.State != "shipped" {
+		return nil, conflict
+	}
+	if err = r.exec("UPDATE shipments SET state='delivered',updated_at=now() WHERE id=$1", r.id); err != nil {
+		return nil, err
+	}
+	return object{"id": r.id, "state": "delivered"}, r.exec("UPDATE orders SET state='completed',updated_at=now() WHERE id=$1", orderID)
+}
+
 func dashboard(r *request) (any, error) {
 	var data json.RawMessage
 	err := r.row(`SELECT jsonb_build_object(

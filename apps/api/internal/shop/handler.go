@@ -47,6 +47,8 @@ func Routes() []Route {
 		{"/quote-versions/{id}/accept", "guest", 200, accept},
 		{"/checkout", "guest", 201, checkout},
 		{"/orders/{id}", "guest", 200, readOrder},
+		{"/orders", "guest", 200, listOrders},
+		{"/operator/shipments/{id}/delivered", "staff", 200, delivered},
 		{"/operator/orders/{id}", "staff", 200, readOrder},
 		{"/orders/{id}/cancel", "guest", 200, cancel},
 		{"/operator/orders/{id}/cancel", "staff", 200, cancel},
@@ -66,7 +68,7 @@ func Routes() []Route {
 }
 func (op Route) Method() string {
 	switch op.Path {
-	case "/quotes/{id}", "/operator/quotes/{id}", "/quote-versions/{id}", "/orders/{id}", "/operator/orders/{id}", "/operator/dashboard", "/catalog":
+	case "/quotes/{id}", "/operator/quotes/{id}", "/quote-versions/{id}", "/orders", "/orders/{id}", "/operator/orders/{id}", "/operator/dashboard", "/catalog":
 		return "GET"
 	}
 	return "POST"

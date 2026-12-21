@@ -2,12 +2,13 @@
 
 ## Project Structure
 
-The Go module lives in `apps/api`. Its internal packages implement domain transitions, pricing, PostgreSQL migrations and pooling, configuration and HTTP probes. `internal/access` serves sessions, guest links, staff registration and private models under `/api/v1`. Other business endpoints in `packages/contracts/openapi.yaml` are drafts. Reserve `apps/web`, `apps/mobile` and `apps/worker` for their respective applications.
+The Go module lives in `apps/api`. Its internal packages implement domain transitions, pricing, PostgreSQL migrations and pooling, configuration and HTTP probes. `internal/access` serves sessions, guest links, staff registration and private models under `/api/v1`. `cmd/geometry` and `internal/geometry` build the WASI parser. `internal/shop` implements sandbox commerce. See `doc/backend.md` for the pilot workflow. Reserve `apps/web`, `apps/mobile` and `apps/worker` for clients and a future slicer.
 
 ## Build and Development Commands
 
 Run from the repository root with Go 1.27.5+, Docker Compose and Node 22.13+:
 
+- Run `make geometry` before a direct `go -C apps/api run ./cmd/api`. Make dev, api and deploy build the parser automatically. The commerce endpoints require `PILOT_MODE=test`. Use `make drill` for a synthetic HTTP order and restore exercise in two isolated local Compose projects.
 - The root `Makefile` supports GNU Make 3.81+. Use `make help`, `make deps`, `make dev`, `make check`, `make integration` and `make stop`. Keep recipes portable across Windows and Unix. Make defaults to `POSTGRES_PORT=55432`.
 - `make deploy` runs the local Docker stack, migrations and API readiness check. `make redeploy` also forces API container replacement. The default API port in Docker is 58080. Both commands preserve data volumes.
 - `docker compose up -d --wait postgres` starts PostgreSQL. Set `POSTGRES_PORT` and match `DATABASE_URL` if port 5432 is busy.

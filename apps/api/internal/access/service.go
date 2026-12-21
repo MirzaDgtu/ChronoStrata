@@ -94,6 +94,7 @@ type actor struct{ id, role, hash string }
 type endpoint func(http.ResponseWriter, *http.Request, actor) int
 
 func (s *Service) Register(r chi.Router) {
+	r.Get("/operator/orders/{id}/model", s.handle("staff", s.exportPart))
 	r.Get("/sandbox/pay", shop.Page)
 	for _, op := range shop.Routes() {
 		r.Method(op.Method(), op.Path, s.handle(op.Role, func(w http.ResponseWriter, req *http.Request, a actor) int {

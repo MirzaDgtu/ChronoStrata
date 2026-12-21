@@ -39,6 +39,8 @@ help:
 	@echo make vet          Run go vet
 	@echo make test         Run Go tests with current test settings
 	@echo make integration  Start local services and run Go tests with race detection
+	@echo make geometry     Compile the isolated WASI geometry parser
+	@echo make drill        Exercise a local order and restore in separate Docker projects
 	@echo make generate     Regenerate TypeScript declarations
 	@echo make contract     Lint OpenAPI and verify contract and client
 	@echo make vuln         Scan Go dependencies
@@ -90,7 +92,7 @@ build:
 vet:
 	$(GO) vet ./...
 
-test:
+test: geometry
 	$(GO) test ./...
 
 # Use the local services even if the shell points at a different deployment.
@@ -105,6 +107,10 @@ integration: up geometry
 
 generate:
 	npm run api:generate
+
+.PHONY: drill
+drill:
+	node scripts/drill.mjs
 
 contract:
 	npm run api:lint

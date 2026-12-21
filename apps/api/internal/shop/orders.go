@@ -58,6 +58,14 @@ func optionalID(id string) any {
 }
 func readOrder(r *request) (any, error) { return loadOrder(r, r.id) }
 
+func listOrders(r *request) (any, error) {
+	var ids []string
+	err := r.row(`SELECT ARRAY(SELECT o.id::text FROM orders o JOIN quotes q ON q.id=o.quote_id
+	JOIN model_versions v ON v.id=q.model_version_id JOIN model_files f ON f.id=v.model_file_id
+	WHERE f.owner_id=$1 ORDER BY o.created_at DESC)`, r.user).Scan(&ids)
+	return object{"orders": ids}, err
+}
+
 func checkout(r *request) (any, error) {
 	if !accepting() {
 		return nil, unavailable

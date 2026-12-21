@@ -692,6 +692,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/orders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List order IDs for the current guest
+         * @description Includes orders of the same owner after resuming a session.
+         */
+        get: operations["listOrders"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/operator/orders/{id}/model": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download a paid part as binary STL
+         * @description Regenerated from the accepted mesh without toolpaths or printer settings.
+         */
+        get: operations["exportPart"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/operator/shipments/{id}/delivered": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Record receipt and complete the order
+         * @description Only a shipment in transit can be delivered.
+         */
+        post: operations["markDelivered"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/catalog": {
         parameters: {
             query?: never;
@@ -919,6 +979,9 @@ export interface components {
             milligrams: {
                 [key: string]: components["schemas"]["Count"];
             };
+            milligramsPerPiece?: {
+                [key: string]: components["schemas"]["Count"];
+            };
             seconds: components["schemas"]["Count"];
             startsAt: components["schemas"]["Time"];
             shipAt: components["schemas"]["Time"];
@@ -966,12 +1029,15 @@ export interface components {
             partId: components["schemas"]["Id"];
             quantity: components["schemas"]["Count"];
         };
+        QuotePart: components["schemas"]["Part"] & {
+            spoolId: components["schemas"]["Id"];
+        };
         QuoteRequest: {
             /** Format: email */
             email: string;
             requirements?: components["schemas"]["Text"];
             modelVersionId: components["schemas"]["Id"];
-            parts: components["schemas"]["Part"][];
+            parts: components["schemas"]["QuotePart"][];
         };
         Estimate: components["schemas"]["Offer"];
         Total: {
@@ -1138,6 +1204,9 @@ export interface components {
             state: components["schemas"]["AttemptState"];
         };
         Quality: {
+            dimensionsOK: boolean;
+            colorsOK: boolean;
+            packed: boolean;
             approved: boolean;
             reason: components["schemas"]["Text"];
         };
@@ -2373,6 +2442,102 @@ export interface operations {
         };
         responses: {
             /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Shipment"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
+        };
+    };
+    listOrders: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Order IDs in descending creation order */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        orders: components["schemas"]["Id"][];
+                    };
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
+        };
+    };
+    exportPart: {
+        parameters: {
+            query: {
+                partId: components["schemas"]["Id"];
+            };
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Millimeter coordinates */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "model/stl": ArrayBuffer;
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
+        };
+    };
+    markDelivered: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Reason"];
+            };
+        };
+        responses: {
+            /** @description Delivered */
             200: {
                 headers: {
                     [name: string]: unknown;

@@ -18,7 +18,7 @@ import (
 )
 
 func TestOrderLifecycle(t *testing.T) {
-	for _, scenario := range []string{"production", "late", "webhook", "rollback", "overlap", "cancel", "reservation", "reconcile", "missing_event_cancel", "shortage"} {
+	for _, scenario := range []string{"production", "late", "webhook", "rollback", "overlap", "cancel", "reservation", "reconcile", "missing_event_cancel", "shortage", "stale", "replace", "pause", "expired"} {
 		t.Run(scenario, func(t *testing.T) { runOrder(t, scenario) })
 	}
 }
@@ -60,6 +60,23 @@ func runOrder(t *testing.T, scenario string) {
 	call("GET", "/quotes/"+q, other, "", "", 404)
 	review := map[string]any{"tariffProfileId": tariff, "total": quote["total"], "expiresAt": time.Now().Add(time.Hour), "reason": "test"}
 	post("/operator/quotes/"+q+"/review", op, review, 200)
+	switch scenario {
+	case "stale", "replace", "expired":
+		query := map[string]string{
+			"stale":   "INSERT INTO tariff_profiles(version,currency,snapshot) VALUES('replacement','RUB','{}')",
+			"replace": "INSERT INTO model_versions(model_file_id,version,state,storage_key) SELECT model_file_id,2,'uploaded','replacement' FROM model_versions",
+			"expired": "UPDATE quotes SET expires_at=now()",
+		}[scenario]
+		if _, err := s.db.Exec(ctx, query); err != nil {
+			t.Fatal(err)
+		}
+		post("/quote-versions/"+q+"/accept", guest, map[string]any{}, 409)
+		return
+	case "pause":
+		t.Setenv("PAUSE_ORDERS", "1")
+		post("/quote-versions/"+q+"/accept", guest, map[string]any{}, 503)
+		return
+	}
 	if scenario == "reservation" {
 		p := quote["plan"].(map[string]any)
 		start, err := time.Parse(time.RFC3339Nano, p["startsAt"].(string))
@@ -83,6 +100,13 @@ func runOrder(t *testing.T, scenario string) {
 	checkout, _ := json.Marshal(body)
 	order := call("POST", "/checkout", guest, "checkout", string(checkout), 201)
 	id := order["id"].(string)
+	if scenario == "production" {
+		if len(call("GET", "/orders", guest, "", "", 200)["orders"].([]any)) != 1 || len(call("GET", "/orders", other, "", "", 200)["orders"].([]any)) != 0 {
+			t.Fatal("order list isolation")
+		}
+		call("GET", "/operator/orders/"+id+"/model", guest, "", "", 403)
+		call("GET", "/operator/orders/"+id+"/model", op, "", "", 404)
+	}
 	if call("POST", "/checkout", guest, "checkout", string(checkout), 201)["id"] != id {
 		t.Fatal("duplicate order")
 	}
@@ -190,7 +214,7 @@ func runOrder(t *testing.T, scenario string) {
 	attempts(0, 3, 1)
 	attempts(1, 2, 0)
 	quality := "/operator/orders/" + id + "/quality"
-	check := map[string]any{"approved": true, "reason": "dimensions and color checked"}
+	check := map[string]any{"approved": true, "reason": "dimensions and color checked", "dimensionsOK": true, "colorsOK": true, "packed": true}
 	post(quality, op, check, 409)
 	post("/operator/shipments", op, map[string]string{"orderId": id}, 409)
 	if scenario == "shortage" {
@@ -199,6 +223,7 @@ func runOrder(t *testing.T, scenario string) {
 		return
 	}
 	attempts(0, 1, 0)
+	post(quality, op, map[string]any{"approved": true, "reason": "no checks"}, 422)
 	post(quality, op, check, 200)
 	shipment := admin("shipments", map[string]string{"orderId": id})
 	if shipment != admin("shipments", map[string]string{"orderId": id}) {
@@ -207,6 +232,10 @@ func runOrder(t *testing.T, scenario string) {
 	post("/operator/shipments/"+shipment+"/tracking", op, map[string]string{"carrier": "local", "trackingNumber": "TEST-1"}, 200)
 	if got := call("GET", "/orders/"+id, guest, "", "", 200); got["state"] != "shipped" || got["trackingNumber"] != "TEST-1" {
 		t.Fatal("missing tracking")
+	}
+	post("/operator/shipments/"+shipment+"/delivered", op, map[string]string{"reason": "local receipt"}, 200)
+	if inspect()["state"] != "completed" {
+		t.Fatal("delivery not recorded")
 	}
 	if err := shop.Deliver(ctx, s.db); err != nil {
 		t.Fatal(err)

@@ -287,7 +287,7 @@ func review(r *request) (any, error) {
 			return nil, err
 		}
 	}
-	return q, notify(r, "offer", q.Input.Email, object{"quoteId": q.ID})
+	return q, notify(r, "offer", q.Input.Email, object{"quoteId": q.ID, "path": "/api/v1/quote-versions/" + q.ID})
 }
 
 func notify(r *request, topic, email string, data object) error {
