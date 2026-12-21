@@ -8,6 +8,7 @@ The Go module lives in `apps/api`. Its internal packages implement domain transi
 
 Run from the repository root with Go 1.27.5+, Docker Compose and Node 22.13+:
 
+- The root `Makefile` supports GNU Make 3.81+. Use `make help`, `make deps`, `make dev`, `make check`, `make integration` and `make stop`. Keep recipes portable across Windows and Unix. Set `POSTGRES_PORT=55432` if needed.
 - `docker compose up -d --wait postgres` starts PostgreSQL. Set `POSTGRES_PORT` and match `DATABASE_URL` if port 5432 is busy.
 - `docker compose up -d s3-init` starts MinIO and initializes the private, versioned models bucket. Check `docker compose logs s3-init`.
 - Use `TEST_S3=1` together with `TEST_DATABASE_URL` only against local test services. `internal/testdb` isolates schemas. Upload tests create and clean a temporary bucket. Read files by storage key and version ID together.

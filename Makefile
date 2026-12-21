@@ -1,0 +1,102 @@
+# GNU Make 3.81+ on Windows and Unix. Keep local ports in sync with Compose.
+POSTGRES_PORT ?= 5432
+S3_PORT ?= 59000
+MINIO_ROOT_USER ?= chronostrata
+MINIO_ROOT_PASSWORD ?= chronostrata-local
+export POSTGRES_PORT S3_PORT MINIO_ROOT_USER MINIO_ROOT_PASSWORD
+
+LOCAL_DB := postgres://chronostrata:chronostrata@127.0.0.1:$(POSTGRES_PORT)/chronostrata?sslmode=disable
+DATABASE_URL ?= $(LOCAL_DB)
+export DATABASE_URL
+
+ifeq ($(origin S3_ENDPOINT),undefined)
+export S3_ENDPOINT := 127.0.0.1:$(S3_PORT)
+export S3_TLS := false
+S3_ACCESS_KEY ?= $(MINIO_ROOT_USER)
+S3_SECRET_KEY ?= $(MINIO_ROOT_PASSWORD)
+export S3_ACCESS_KEY S3_SECRET_KEY
+endif
+
+GO := go -C apps/api
+COMPOSE := docker compose
+
+.PHONY: help deps up stop ps logs migrate api dev build vet test integration generate contract vuln check
+
+help:
+	@echo make deps         Install Go and npm dependencies
+	@echo make up           Start PostgreSQL and MinIO and initialize the private bucket
+	@echo make stop         Stop local services and keep volumes
+	@echo make ps           Show service status
+	@echo make logs         Follow service logs
+	@echo make dev          Start services, migrate and run the API
+	@echo make migrate      Apply database migrations
+	@echo make api          Run the API with current settings
+	@echo make build        Compile Go packages
+	@echo make vet          Run go vet
+	@echo make test         Run Go tests with current test settings
+	@echo make integration  Start local services and run Go tests with race detection
+	@echo make generate     Regenerate TypeScript declarations
+	@echo make contract     Lint OpenAPI and verify contract and client
+	@echo make vuln         Scan Go dependencies
+	@echo make check        Run build, vet, tests, contract and vulnerability checks
+
+deps:
+	$(GO) mod download
+	npm ci
+
+up:
+	$(COMPOSE) up -d --wait postgres s3
+	$(COMPOSE) run --rm --no-deps s3-init
+
+stop:
+	$(COMPOSE) stop postgres s3
+
+ps:
+	$(COMPOSE) ps -a
+
+logs:
+	$(COMPOSE) logs -f postgres s3
+
+migrate:
+	$(GO) run ./cmd/migrate
+
+api:
+	$(GO) run ./cmd/api
+
+dev: up
+	$(GO) run ./cmd/migrate
+	$(GO) run ./cmd/api
+
+build:
+	$(GO) build ./...
+
+vet:
+	$(GO) vet ./...
+
+test:
+	$(GO) test ./...
+
+# Use the local services even if the shell points at a different deployment.
+integration: export TEST_DATABASE_URL := $(LOCAL_DB)
+integration: export TEST_S3 := 1
+integration: export S3_ENDPOINT := 127.0.0.1:$(S3_PORT)
+integration: export S3_TLS := false
+integration: export S3_ACCESS_KEY := $(MINIO_ROOT_USER)
+integration: export S3_SECRET_KEY := $(MINIO_ROOT_PASSWORD)
+integration: up
+	$(GO) test -race -count=1 -p 1 ./...
+
+generate:
+	npm run api:generate
+
+contract:
+	npm run api:lint
+	npm run test:api
+	npm run api:check
+	npm run test:client
+
+vuln:
+	$(GO) run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
+
+check: build vet test contract vuln
+	$(COMPOSE) config --quiet
