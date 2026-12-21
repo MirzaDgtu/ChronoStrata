@@ -1,5 +1,7 @@
 # GNU Make 3.81+ on Windows and Unix. Keep local ports in sync with Compose.
-POSTGRES_PORT ?= 5432
+POSTGRES_PORT ?= 55432
+API_PORT ?= 58080
+export API_PORT
 S3_PORT ?= 59000
 MINIO_ROOT_USER ?= chronostrata
 MINIO_ROOT_PASSWORD ?= chronostrata-local
@@ -20,7 +22,7 @@ endif
 GO := go -C apps/api
 COMPOSE := docker compose
 
-.PHONY: help deps up stop ps logs migrate api dev build vet test integration generate contract vuln check
+.PHONY: help deps up stop ps logs migrate api dev deploy redeploy build vet test integration generate contract vuln check
 
 help:
 	@echo make deps         Install Go and npm dependencies
@@ -29,6 +31,8 @@ help:
 	@echo make ps           Show service status
 	@echo make logs         Follow service logs
 	@echo make dev          Start services, migrate and run the API
+	@echo make deploy       Build and start the local Docker stack
+	@echo make redeploy     Rebuild and replace the API while keeping data
 	@echo make migrate      Apply database migrations
 	@echo make api          Run the API with current settings
 	@echo make build        Compile Go packages
@@ -49,13 +53,13 @@ up:
 	$(COMPOSE) run --rm --no-deps s3-init
 
 stop:
-	$(COMPOSE) stop postgres s3
+	$(COMPOSE) --profile app stop api postgres s3
 
 ps:
-	$(COMPOSE) ps -a
+	$(COMPOSE) --profile app ps -a
 
 logs:
-	$(COMPOSE) logs -f postgres s3
+	$(COMPOSE) --profile app logs -f api postgres s3
 
 migrate:
 	$(GO) run ./cmd/migrate
@@ -66,6 +70,13 @@ api:
 dev: up
 	$(GO) run ./cmd/migrate
 	$(GO) run ./cmd/api
+
+redeploy: RECREATE := --force-recreate
+deploy redeploy: up
+	$(COMPOSE) build api
+	$(COMPOSE) run --rm --no-deps api /app/migrate
+	$(COMPOSE) up -d --no-deps --wait --wait-timeout 60 $(RECREATE) api
+	@echo API ready at http://127.0.0.1:$(API_PORT)
 
 build:
 	$(GO) build ./...
