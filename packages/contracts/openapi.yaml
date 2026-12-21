@@ -3,7 +3,7 @@ info:
   title: ChronoStrata
   version: 0.1.0
   description: |
-    Draft only. Guest access is restricted to resources owned by the session.
+    Pilot commerce requires PILOT_MODE=test. Guest access is restricted to resources owned by the session.
     Staff actions require operator or administrator rights and resource access.
     An x-role of administrator requires administrator rights.
     Credential issuance returns secrets once. Reusing a successful credential key
@@ -85,10 +85,80 @@ components:
       properties:
         token: { $ref: '#/components/schemas/Text' }
         expiresAt: { $ref: '#/components/schemas/Time' }
+    GeometryPart:
+      type: object
+      required: [partId, sizeMm, start, count]
+      properties:
+        partId: { $ref: '#/components/schemas/Id' }
+        sizeMm: { type: array, minItems: 3, maxItems: 3, items: { type: number } }
+        start: { $ref: '#/components/schemas/Quantity' }
+        count: { $ref: '#/components/schemas/Count' }
+        color: { $ref: '#/components/schemas/Text' }
+    Geometry:
+      type: object
+      properties:
+        parts: { type: array, items: { $ref: '#/components/schemas/GeometryPart' } }
+        positions: { type: array, items: { type: number } }
+        views: { type: array, items: { type: string, contentEncoding: base64 } }
+        warnings: { type: array, items: { $ref: '#/components/schemas/Text' } }
+    BedPlan:
+      type: object
+      required: [printerId, profileId, slicer, beds, milligrams, seconds, startsAt, shipAt]
+      properties:
+        printerId: { $ref: '#/components/schemas/Id' }
+        profileId: { $ref: '#/components/schemas/Id' }
+        slicer: { $ref: '#/components/schemas/Text' }
+        beds: { type: array, items: { $ref: '#/components/schemas/Part' } }
+        milligrams: { type: object, additionalProperties: { $ref: '#/components/schemas/Count' } }
+        seconds: { $ref: '#/components/schemas/Count' }
+        startsAt: { $ref: '#/components/schemas/Time' }
+        shipAt: { $ref: '#/components/schemas/Time' }
+    StatusEntry:
+      type: object
+      required: [state, at]
+      properties:
+        state: { $ref: '#/components/schemas/OrderState' }
+        at: { $ref: '#/components/schemas/Time' }
+    Delay:
+      type: object
+      required: [shipAt, contact, reason]
+      properties:
+        shipAt: { $ref: '#/components/schemas/Time' }
+        contact: { $ref: '#/components/schemas/Text' }
+        reason: { $ref: '#/components/schemas/Text' }
+    AvailableSpool:
+      type: object
+      required: [id, material, color]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        material: { $ref: '#/components/schemas/Text' }
+        color: { $ref: '#/components/schemas/Text' }
+    Catalog:
+      type: object
+      required: [spools]
+      properties:
+        spools: { type: array, items: { $ref: '#/components/schemas/AvailableSpool' } }
+    Dashboard:
+      type: object
+      required: [orders, reviews, payments, dead, overdue, pendingMail, queue, mail]
+      properties:
+        orders: { type: array, items: { $ref: '#/components/schemas/Id' } }
+        reviews: { type: array, items: { $ref: '#/components/schemas/Id' } }
+        payments: { type: array, items: { $ref: '#/components/schemas/Id' } }
+        dead: { $ref: '#/components/schemas/Quantity' }
+        overdue: { $ref: '#/components/schemas/Quantity' }
+        pendingMail: { $ref: '#/components/schemas/Quantity' }
+        queue: { $ref: '#/components/schemas/Quantity' }
+        mail: { type: array, items: { type: object, additionalProperties: true } }
+    SandboxOptions:
+      type: object
+      properties:
+        deferWebhook: { type: boolean }
     Model:
       type: object
       required: [id, state, versionId]
       properties:
+        geometry: { $ref: '#/components/schemas/Geometry' }
         versionId: { $ref: '#/components/schemas/Id' }
         id: { $ref: '#/components/schemas/Id' }
         state: { $ref: '#/components/schemas/ModelState' }
@@ -96,22 +166,20 @@ components:
       type: object
       required: [partId, quantity]
       properties:
+        spoolId: { $ref: '#/components/schemas/Id' }
         partId: { $ref: '#/components/schemas/Id' }
         quantity: { $ref: '#/components/schemas/Count' }
     QuoteRequest:
       type: object
-      required: [modelVersionId, parts]
+      required: [modelVersionId, parts, email]
       properties:
+        email: { type: string, format: email }
+        requirements: { $ref: '#/components/schemas/Text' }
         modelVersionId: { $ref: '#/components/schemas/Id' }
         parts: { type: array, minItems: 1, items: { $ref: '#/components/schemas/Part' } }
     Estimate:
-      type: object
-      required: [id, state, currency, estimatedPartyPrice]
-      properties:
-        id: { $ref: '#/components/schemas/Id' }
-        state: { $ref: '#/components/schemas/QuoteState' }
-        currency: { $ref: '#/components/schemas/Currency' }
-        estimatedPartyPrice: { $ref: '#/components/schemas/Money' }
+      allOf:
+        - { $ref: '#/components/schemas/Offer' }
     Total:
       type: object
       required: [currency, partyPrice, delivery, grandTotal]
@@ -122,8 +190,13 @@ components:
         grandTotal: { $ref: '#/components/schemas/Money' }
     Offer:
       type: object
-      required: [id, state, modelVersionId, total, expiresAt]
+      required: [id, state, modelVersionId, total, expiresAt, estimatedPartyPrice, request, plan, tariffProfileId]
       properties:
+        estimatedPartyPrice: { $ref: '#/components/schemas/Money' }
+        request: { $ref: '#/components/schemas/QuoteRequest' }
+        plan: { $ref: '#/components/schemas/BedPlan' }
+        reservationId: { $ref: '#/components/schemas/Id' }
+        tariffProfileId: { $ref: '#/components/schemas/Id' }
         id: { $ref: '#/components/schemas/Id' }
         state: { $ref: '#/components/schemas/QuoteState' }
         modelVersionId: { $ref: '#/components/schemas/Id' }
@@ -139,19 +212,32 @@ components:
         reason: { $ref: '#/components/schemas/Text' }
     Acceptance:
       type: object
-      required: [reservationId]
       properties:
         reservationId: { $ref: '#/components/schemas/Id' }
     Checkout:
       type: object
-      required: [quoteVersionId, deliveryAddress]
+      required: [quoteVersionId, deliveryAddress, recipient, confirmedTotal]
       properties:
+        recipient: { $ref: '#/components/schemas/Text' }
+        confirmedTotal: { $ref: '#/components/schemas/Total' }
         quoteVersionId: { $ref: '#/components/schemas/Id' }
         deliveryAddress: { $ref: '#/components/schemas/Text' }
     Order:
       type: object
-      required: [id, state, quoteVersionId, total]
+      required: [id, state, quoteVersionId, total, paymentId, paymentState, shipAt, history, email, deliveryAddress, recipient]
       properties:
+        paymentId: { $ref: '#/components/schemas/Id' }
+        paymentState: { $ref: '#/components/schemas/PaymentState' }
+        paymentUrl: { $ref: '#/components/schemas/Text' }
+        refunded: { $ref: '#/components/schemas/Money' }
+        shipAt: { $ref: '#/components/schemas/Time' }
+        trackingNumber: { $ref: '#/components/schemas/Text' }
+        carrier: { $ref: '#/components/schemas/Text' }
+        recipient: { $ref: '#/components/schemas/Text' }
+        deliveryAddress: { $ref: '#/components/schemas/Text' }
+        email: { $ref: '#/components/schemas/Text' }
+        jobs: { type: array, items: { $ref: '#/components/schemas/Job' } }
+        history: { type: array, items: { $ref: '#/components/schemas/StatusEntry' } }
         id: { $ref: '#/components/schemas/Id' }
         state: { $ref: '#/components/schemas/OrderState' }
         quoteVersionId: { $ref: '#/components/schemas/Id' }
@@ -163,8 +249,9 @@ components:
         reason: { $ref: '#/components/schemas/Text' }
     PaymentEvent:
       type: object
-      required: [eventId, paymentId, state, amount, currency]
+      required: [eventId, paymentId, orderId, state, amount, currency]
       properties:
+        orderId: { $ref: '#/components/schemas/Id' }
         eventId: { $ref: '#/components/schemas/Text' }
         paymentId: { $ref: '#/components/schemas/Id' }
         state: { $ref: '#/components/schemas/PaymentState' }
@@ -226,19 +313,26 @@ components:
         role: { $ref: '#/components/schemas/Role' }
     Printer:
       type: object
-      required: [name]
+      required: [name, x, y, z, nozzle]
       properties:
+        x: { $ref: '#/components/schemas/Count' }
+        y: { $ref: '#/components/schemas/Count' }
+        z: { $ref: '#/components/schemas/Count' }
+        nozzle: { type: number, minimum: 0.1, maximum: 2 }
         name: { $ref: '#/components/schemas/Text' }
     Profile:
       type: object
-      required: [printerId, name]
+      required: [printerId, name, material, nozzle]
       properties:
+        material: { $ref: '#/components/schemas/Text' }
+        nozzle: { type: number }
         printerId: { $ref: '#/components/schemas/Id' }
         name: { $ref: '#/components/schemas/Text' }
     Spool:
       type: object
-      required: [material, milligrams]
+      required: [material, color, milligrams]
       properties:
+        color: { $ref: '#/components/schemas/Text' }
         material: { $ref: '#/components/schemas/Text' }
         milligrams: { $ref: '#/components/schemas/Count' }
     Tariff:
@@ -272,6 +366,8 @@ components:
       type: object
       required: [id, state]
       properties:
+        parts: { type: array, items: { $ref: '#/components/schemas/Part' } }
+        printerId: { $ref: '#/components/schemas/Id' }
         id: { $ref: '#/components/schemas/Id' }
         state: { $ref: '#/components/schemas/JobState' }
     Result:
@@ -285,8 +381,9 @@ components:
       type: object
       required: [state, parts]
       properties:
+        reason: { $ref: '#/components/schemas/Text' }
         state: { $ref: '#/components/schemas/AttemptState' }
-        parts: { type: array, minItems: 1, items: { $ref: '#/components/schemas/Result' } }
+        parts: { type: array, items: { $ref: '#/components/schemas/Result' } }
     Attempt:
       type: object
       required: [id, state]
@@ -545,6 +642,8 @@ paths:
         '404': { $ref: '#/components/responses/Problem' }
         '409': { $ref: '#/components/responses/Problem' }
         '422': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Problem' }
         '500': { $ref: '#/components/responses/Problem' }
   /quotes:
     post:
@@ -570,6 +669,8 @@ paths:
         '403': { $ref: '#/components/responses/Problem' }
         '409': { $ref: '#/components/responses/Problem' }
         '422': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Problem' }
         '500': { $ref: '#/components/responses/Problem' }
   /quotes/{id}:
     get:
@@ -589,6 +690,8 @@ paths:
         '401': { $ref: '#/components/responses/Problem' }
         '403': { $ref: '#/components/responses/Problem' }
         '404': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Problem' }
         '500': { $ref: '#/components/responses/Problem' }
   /quote-versions/{id}:
     get:
@@ -608,6 +711,8 @@ paths:
         '401': { $ref: '#/components/responses/Problem' }
         '403': { $ref: '#/components/responses/Problem' }
         '404': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Problem' }
         '500': { $ref: '#/components/responses/Problem' }
   /quote-versions/{id}/accept:
     post:
@@ -635,6 +740,8 @@ paths:
         '404': { $ref: '#/components/responses/Problem' }
         '409': { $ref: '#/components/responses/Problem' }
         '422': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Problem' }
         '500': { $ref: '#/components/responses/Problem' }
   /checkout:
     post:
@@ -660,6 +767,8 @@ paths:
         '403': { $ref: '#/components/responses/Problem' }
         '409': { $ref: '#/components/responses/Problem' }
         '422': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Problem' }
         '500': { $ref: '#/components/responses/Problem' }
   /orders/{id}:
     get:
@@ -679,6 +788,8 @@ paths:
         '401': { $ref: '#/components/responses/Problem' }
         '403': { $ref: '#/components/responses/Problem' }
         '404': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Problem' }
         '500': { $ref: '#/components/responses/Problem' }
   /orders/{id}/cancel:
     post:
@@ -706,6 +817,8 @@ paths:
         '404': { $ref: '#/components/responses/Problem' }
         '409': { $ref: '#/components/responses/Problem' }
         '422': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Problem' }
         '500': { $ref: '#/components/responses/Problem' }
   /payments/webhook:
     post:
@@ -730,6 +843,8 @@ paths:
         '401': { $ref: '#/components/responses/Problem' }
         '409': { $ref: '#/components/responses/Problem' }
         '422': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Problem' }
         '500': { $ref: '#/components/responses/Problem' }
   /operator/quotes/{id}/review:
     post:
@@ -758,6 +873,8 @@ paths:
         '404': { $ref: '#/components/responses/Problem' }
         '409': { $ref: '#/components/responses/Problem' }
         '422': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Problem' }
         '500': { $ref: '#/components/responses/Problem' }
   /operator/quotes/{id}/versions:
     post:
@@ -786,6 +903,8 @@ paths:
         '404': { $ref: '#/components/responses/Problem' }
         '409': { $ref: '#/components/responses/Problem' }
         '422': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Problem' }
         '500': { $ref: '#/components/responses/Problem' }
   /operator/orders/{id}:
     get:
@@ -806,6 +925,8 @@ paths:
         '401': { $ref: '#/components/responses/Problem' }
         '403': { $ref: '#/components/responses/Problem' }
         '404': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Problem' }
         '500': { $ref: '#/components/responses/Problem' }
   /operator/orders/{id}/cancel:
     post:
@@ -834,6 +955,8 @@ paths:
         '404': { $ref: '#/components/responses/Problem' }
         '409': { $ref: '#/components/responses/Problem' }
         '422': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Problem' }
         '500': { $ref: '#/components/responses/Problem' }
   /operator/payments/{id}/refunds:
     post:
@@ -862,6 +985,8 @@ paths:
         '404': { $ref: '#/components/responses/Problem' }
         '409': { $ref: '#/components/responses/Problem' }
         '422': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Problem' }
         '500': { $ref: '#/components/responses/Problem' }
   /operator/payments/{id}/reconcile:
     post:
@@ -890,6 +1015,8 @@ paths:
         '404': { $ref: '#/components/responses/Problem' }
         '409': { $ref: '#/components/responses/Problem' }
         '422': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Problem' }
         '500': { $ref: '#/components/responses/Problem' }
   /operator/reservations:
     post:
@@ -916,6 +1043,8 @@ paths:
         '403': { $ref: '#/components/responses/Problem' }
         '409': { $ref: '#/components/responses/Problem' }
         '422': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Problem' }
         '500': { $ref: '#/components/responses/Problem' }
   /operator/reservations/{id}/release:
     post:
@@ -944,6 +1073,8 @@ paths:
         '404': { $ref: '#/components/responses/Problem' }
         '409': { $ref: '#/components/responses/Problem' }
         '422': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Problem' }
         '500': { $ref: '#/components/responses/Problem' }
   /operator/staff:
     post:
@@ -971,6 +1102,7 @@ paths:
         '409': { $ref: '#/components/responses/Problem' }
         '422': { $ref: '#/components/responses/Problem' }
         '429': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Problem' }
         '500': { $ref: '#/components/responses/Problem' }
   /operator/tariffs:
     post:
@@ -997,6 +1129,8 @@ paths:
         '403': { $ref: '#/components/responses/Problem' }
         '409': { $ref: '#/components/responses/Problem' }
         '422': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Problem' }
         '500': { $ref: '#/components/responses/Problem' }
   /operator/printers:
     post:
@@ -1023,6 +1157,8 @@ paths:
         '403': { $ref: '#/components/responses/Problem' }
         '409': { $ref: '#/components/responses/Problem' }
         '422': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Problem' }
         '500': { $ref: '#/components/responses/Problem' }
   /operator/profiles:
     post:
@@ -1049,6 +1185,8 @@ paths:
         '403': { $ref: '#/components/responses/Problem' }
         '409': { $ref: '#/components/responses/Problem' }
         '422': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Problem' }
         '500': { $ref: '#/components/responses/Problem' }
   /operator/spools:
     post:
@@ -1075,6 +1213,8 @@ paths:
         '403': { $ref: '#/components/responses/Problem' }
         '409': { $ref: '#/components/responses/Problem' }
         '422': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Problem' }
         '500': { $ref: '#/components/responses/Problem' }
   /operator/jobs:
     post:
@@ -1101,6 +1241,8 @@ paths:
         '403': { $ref: '#/components/responses/Problem' }
         '409': { $ref: '#/components/responses/Problem' }
         '422': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Problem' }
         '500': { $ref: '#/components/responses/Problem' }
   /operator/jobs/{id}/attempts:
     post:
@@ -1129,6 +1271,8 @@ paths:
         '404': { $ref: '#/components/responses/Problem' }
         '409': { $ref: '#/components/responses/Problem' }
         '422': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Problem' }
         '500': { $ref: '#/components/responses/Problem' }
   /operator/orders/{id}/quality:
     post:
@@ -1157,6 +1301,8 @@ paths:
         '404': { $ref: '#/components/responses/Problem' }
         '409': { $ref: '#/components/responses/Problem' }
         '422': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Problem' }
         '500': { $ref: '#/components/responses/Problem' }
   /operator/shipments:
     post:
@@ -1183,6 +1329,8 @@ paths:
         '403': { $ref: '#/components/responses/Problem' }
         '409': { $ref: '#/components/responses/Problem' }
         '422': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Problem' }
         '500': { $ref: '#/components/responses/Problem' }
   /operator/shipments/{id}/tracking:
     post:
@@ -1211,4 +1359,177 @@ paths:
         '404': { $ref: '#/components/responses/Problem' }
         '409': { $ref: '#/components/responses/Problem' }
         '422': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Problem' }
         '500': { $ref: '#/components/responses/Problem' }
+  /catalog:
+    get:
+      operationId: catalog
+      summary: List available materials and colors
+      description: List available materials and colors.
+      security: [{ Guest: [] }]
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Catalog' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
+        '500': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Problem' }
+  /operator/dashboard:
+    get:
+      operationId: dashboard
+      summary: Read pilot queues and the local test mailbox
+      description: Read pilot queues and the local test mailbox.
+      security: [{ Staff: [] }]
+      x-role: operator
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Dashboard' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
+        '500': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Problem' }
+  /operator/quotes/{id}:
+    get:
+      operationId: inspectQuote
+      summary: Inspect the quote before review
+      description: Inspect the quote before review.
+      security: [{ Staff: [] }]
+      x-role: operator
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Offer' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
+        '500': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Problem' }
+  /operator/orders/{id}/delay:
+    post:
+      operationId: delayOrder
+      summary: Postpone dispatch and notify the customer
+      description: Postpone dispatch and notify the customer.
+      security: [{ Staff: [] }]
+      x-role: operator
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Delay' }
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Order' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
+        '500': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Problem' }
+  /sandbox/payments/{id}:
+    post:
+      operationId: sandboxPay
+      summary: Simulate payment as the order owner
+      description: Simulate payment as the order owner.
+      security: [{ Guest: [] }]
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SandboxOptions' }
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Payment' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
+        '500': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Problem' }
+  /sandbox/confirm:
+    post:
+      operationId: confirmSandbox
+      summary: Confirm the sandbox charge using its expiring token
+      description: Confirm the sandbox charge using its expiring token.
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LinkToken' }
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Payment' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
+        '500': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Problem' }
+  /sandbox/pay:
+    get:
+      operationId: paymentPage
+      summary: Open the local test payment page
+      description: Open the local test payment page.
+      security: []
+      responses:
+        '200':
+          description: Success
+          content:
+            text/html:
+              schema: { type: string }
+        '400': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
+        '500': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Problem' }

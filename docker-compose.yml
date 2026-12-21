@@ -16,6 +16,9 @@ services:
       LINK_TTL: ${LINK_TTL:-15m}
       ORPHAN_TTL: ${ORPHAN_TTL:-24h}
       MAX_UPLOAD_BYTES: ${MAX_UPLOAD_BYTES:-33554432}
+      PILOT_MODE: ${PILOT_MODE:-}
+      TEST_PAYMENT_SECRET: ${TEST_PAYMENT_SECRET:-}
+      PAUSE_ORDERS: ${PAUSE_ORDERS:-0}
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/readyz"]
       interval: 2s

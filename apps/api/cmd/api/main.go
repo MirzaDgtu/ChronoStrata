@@ -13,6 +13,7 @@ import (
 	"github.com/MirzaDgtu/ChronoStrata/internal/config"
 	"github.com/MirzaDgtu/ChronoStrata/internal/httpapi"
 	"github.com/MirzaDgtu/ChronoStrata/internal/postgres"
+	"github.com/MirzaDgtu/ChronoStrata/internal/shop"
 )
 
 func main() {
@@ -45,6 +46,9 @@ func run(logger *slog.Logger) error {
 	}
 	defer stopWorker()
 	cleanup, cancelCleanup := context.WithCancel(ctx)
+	mailDone := make(chan struct{})
+	go func() { defer close(mailDone); shop.Run(cleanup, pool, logger) }()
+	defer func() { cancelCleanup(); <-mailDone }()
 	stopped := make(chan struct{})
 	go func() {
 		defer close(stopped)

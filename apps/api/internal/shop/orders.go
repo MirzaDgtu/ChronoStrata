@@ -1,0 +1,153 @@
+package shop
+
+import (
+	"encoding/json"
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
+)
+
+type order struct {
+	PaymentURL   string          `json:"paymentUrl,omitempty"`
+	ID           string          `json:"id"`
+	Quote        string          `json:"quoteVersionId"`
+	State        string          `json:"state"`
+	Total        total           `json:"total"`
+	Payment      string          `json:"paymentId"`
+	PaymentState string          `json:"paymentState"`
+	Refunded     int64           `json:"refunded"`
+	Ship         time.Time       `json:"shipAt"`
+	Tracking     string          `json:"trackingNumber,omitempty"`
+	Carrier      string          `json:"carrier,omitempty"`
+	Jobs         json.RawMessage `json:"jobs,omitempty"`
+	History      json.RawMessage `json:"history"`
+	Recipient    string          `json:"recipient"`
+	Address      string          `json:"deliveryAddress"`
+	Email        string          `json:"email"`
+}
+
+func loadOrder(r *request, id string) (order, error) {
+	var o order
+	err := r.row(`SELECT o.id,o.quote_id,o.state,o.currency,o.party_price,o.delivery_price,o.grand_total,
+ p.id,p.state,c.refunded,o.promised_at,coalesce(s.tracking_number,''),coalesce(s.provider,''),
+ o.recipient,o.address,q.input_snapshot->>'email',
+ (SELECT coalesce(jsonb_agg(jsonb_build_object('state',to_state,'at',created_at) ORDER BY created_at),'[]')
+ FROM state_events WHERE entity_kind='order' AND entity_id=o.id),
+ (SELECT coalesce(jsonb_agg(jsonb_build_object('id',j.id,'printerId',j.printer_id,'state',j.state,
+ 'parts',(SELECT jsonb_agg(jsonb_build_object('partId',i.part_key,'quantity',i.planned_quantity,
+ 'good',coalesce((SELECT sum(a.good_quantity) FROM print_attempts t JOIN print_attempt_items a ON a.attempt_id=t.id WHERE t.job_id=j.id AND a.part_key=i.part_key),0)))
+ FROM production_job_items i WHERE i.job_id=j.id)) ORDER BY j.bed_number),'[]') FROM production_jobs j WHERE j.order_id=o.id)
+ FROM orders o JOIN quotes q ON q.id=o.quote_id JOIN model_versions v ON v.id=q.model_version_id
+ JOIN model_files f ON f.id=v.model_file_id JOIN payments p ON p.order_id=o.id JOIN sandbox_charges c ON c.payment_id=p.id
+ LEFT JOIN shipments s ON s.order_id=o.id AND s.state<>'cancelled'
+ WHERE o.id=$1 AND ($2 OR f.owner_id=$3) FOR UPDATE OF o`, id, r.role != "guest", optionalID(r.user)).Scan(&o.ID, &o.Quote, &o.State, &o.Total.Currency, &o.Total.Party, &o.Total.Delivery, &o.Total.Grand, &o.Payment, &o.PaymentState, &o.Refunded, &o.Ship, &o.Tracking, &o.Carrier, &o.Recipient, &o.Address, &o.Email, &o.History, &o.Jobs)
+	if r.role == "guest" {
+		o.Jobs = nil
+		if err == nil && o.State == "awaiting_payment" {
+			err = r.row("SELECT '/api/v1/sandbox/pay#'||provider_payment_id FROM payments WHERE id=$1", o.Payment).Scan(&o.PaymentURL)
+		}
+	}
+	return o, err
+}
+func optionalID(id string) any {
+	if id == "" {
+		return nil
+	}
+	return id
+}
+func readOrder(r *request) (any, error) { return loadOrder(r, r.id) }
+
+func checkout(r *request) (any, error) {
+	if !accepting() {
+		return nil, unavailable
+	}
+	in, err := parse[struct {
+		QuoteVersionID, DeliveryAddress, Recipient string
+		ConfirmedTotal                             total
+	}](r)
+	if err != nil || strings.TrimSpace(in.DeliveryAddress) == "" || strings.TrimSpace(in.Recipient) == "" {
+		return nil, invalid
+	}
+	q, err := loadQuote(r, in.QuoteVersionID)
+	if err != nil {
+		return nil, err
+	}
+	if err = current(r, q); err != nil {
+		return nil, err
+	}
+	if q.State != "accepted" || q.Reservation == "" || in.ConfirmedTotal != q.Total {
+		return nil, conflict
+	}
+	var active string
+	if err = r.row("SELECT id FROM reservations WHERE id=$1 AND state='active' AND expires_at>clock_timestamp() FOR UPDATE", q.Reservation).Scan(&active); err != nil {
+		return nil, err
+	}
+	var id, pid string
+	err = r.row(`INSERT INTO orders(quote_id,state,currency,party_price,delivery_price,grand_total,recipient,address,promised_at)
+ VALUES($1,'awaiting_payment',$2,$3,$4,$5,$6,$7,$8) RETURNING id`, q.ID, q.Total.Currency, q.Total.Party, q.Total.Delivery, q.Total.Grand, in.Recipient, in.DeliveryAddress, q.Plan.Ship).Scan(&id)
+	if err != nil {
+		return nil, err
+	}
+	err = r.row(`INSERT INTO payments(order_id,provider,provider_payment_id,state,amount,currency)
+ VALUES($1,'sandbox',$2,'pending',$3,$4) RETURNING id`, id, uuid.NewString(), q.Total.Grand, q.Total.Currency).Scan(&pid)
+	if err != nil {
+		return nil, err
+	}
+	if err = r.exec("INSERT INTO sandbox_charges(payment_id,order_id,amount,currency) VALUES($1,$2,$3,$4)", pid, id, q.Total.Grand, q.Total.Currency); err != nil {
+		return nil, err
+	}
+	return loadOrder(r, id)
+}
+
+func cancel(r *request) (any, error) {
+	if r.reason == "" {
+		return nil, invalid
+	}
+	o, err := loadOrder(r, r.id)
+	if err != nil {
+		return nil, err
+	}
+	if o.State != "awaiting_payment" && o.State != "queued" {
+		return nil, conflict
+	}
+	if err = cancelOrder(r, o); err != nil {
+		return nil, err
+	}
+	return loadOrder(r, o.ID)
+}
+func cancelOrder(r *request, o order) error {
+	// A provider may have captured funds before its notification arrived.
+	if o.PaymentState == "pending" {
+		var paid bool
+		if err := r.row("SELECT paid FROM sandbox_charges WHERE payment_id=$1 AND order_id=$2 AND amount=$3 AND currency=$4 FOR UPDATE", o.Payment, o.ID, o.Total.Grand, o.Total.Currency).Scan(&paid); err != nil {
+			return err
+		}
+		if paid {
+			o.PaymentState = "succeeded"
+			if err := r.exec("UPDATE payments SET state='succeeded' WHERE id=$1", o.Payment); err != nil {
+				return err
+			}
+		}
+	}
+	if o.State == "queued" {
+		if err := r.exec(`UPDATE spools s SET remaining_milligrams=s.remaining_milligrams+i.milligrams
+ FROM reservation_items i JOIN reservations b ON b.id=i.reservation_id WHERE i.spool_id=s.id AND b.quote_id=$1 AND b.state='consumed'`, o.Quote); err != nil {
+			return err
+		}
+		if err := r.exec("UPDATE production_jobs SET state='cancelled' WHERE order_id=$1", o.ID); err != nil {
+			return err
+		}
+	}
+	if o.PaymentState == "succeeded" || o.PaymentState == "requires_review" {
+		if _, err := issueRefund(r, o, int64(o.Total.Grand)-o.Refunded); err != nil {
+			return err
+		}
+	} else if err := r.exec("UPDATE payments SET state='cancelled' WHERE id=$1", o.Payment); err != nil {
+		return err
+	}
+	if err := r.exec("UPDATE reservations SET state='released' WHERE quote_id=$1 AND state IN ('active','consumed')", o.Quote); err != nil {
+		return err
+	}
+	return r.exec("UPDATE orders SET state='cancelled',updated_at=now() WHERE id=$1", o.ID)
+}

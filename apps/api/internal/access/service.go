@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/MirzaDgtu/ChronoStrata/internal/shop"
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -93,6 +94,16 @@ type actor struct{ id, role, hash string }
 type endpoint func(http.ResponseWriter, *http.Request, actor) int
 
 func (s *Service) Register(r chi.Router) {
+	r.Get("/sandbox/pay", shop.Page)
+	for _, op := range shop.Routes() {
+		r.Method(op.Method(), op.Path, s.handle(op.Role, func(w http.ResponseWriter, req *http.Request, a actor) int {
+			result, status := op.Execute(s.db, req, a.id, a.role)
+			if status >= 400 {
+				return status
+			}
+			return send(w, status, result)
+		}))
+	}
 	r.Post("/guest/sessions", s.handle("", s.issue))
 	r.Post("/operator/sessions", s.handle("", s.issue))
 	r.Post("/guest/resume", s.handle("", s.issue))

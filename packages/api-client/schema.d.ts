@@ -692,6 +692,146 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/catalog": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List available materials and colors
+         * @description List available materials and colors.
+         */
+        get: operations["catalog"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/operator/dashboard": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read pilot queues and the local test mailbox
+         * @description Read pilot queues and the local test mailbox.
+         */
+        get: operations["dashboard"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/operator/quotes/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Inspect the quote before review
+         * @description Inspect the quote before review.
+         */
+        get: operations["inspectQuote"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/operator/orders/{id}/delay": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Postpone dispatch and notify the customer
+         * @description Postpone dispatch and notify the customer.
+         */
+        post: operations["delayOrder"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sandbox/payments/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Simulate payment as the order owner
+         * @description Simulate payment as the order owner.
+         */
+        post: operations["sandboxPay"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sandbox/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Confirm the sandbox charge using its expiring token
+         * @description Confirm the sandbox charge using its expiring token.
+         */
+        post: operations["confirmSandbox"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sandbox/pay": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Open the local test payment page
+         * @description Open the local test payment page.
+         */
+        get: operations["paymentPage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -758,25 +898,82 @@ export interface components {
             token: components["schemas"]["Text"];
             expiresAt: components["schemas"]["Time"];
         };
+        GeometryPart: {
+            partId: components["schemas"]["Id"];
+            sizeMm: number[];
+            start: components["schemas"]["Quantity"];
+            count: components["schemas"]["Count"];
+            color?: components["schemas"]["Text"];
+        };
+        Geometry: {
+            parts?: components["schemas"]["GeometryPart"][];
+            positions?: number[];
+            views?: string[];
+            warnings?: components["schemas"]["Text"][];
+        };
+        BedPlan: {
+            printerId: components["schemas"]["Id"];
+            profileId: components["schemas"]["Id"];
+            slicer: components["schemas"]["Text"];
+            beds: components["schemas"]["Part"][];
+            milligrams: {
+                [key: string]: components["schemas"]["Count"];
+            };
+            seconds: components["schemas"]["Count"];
+            startsAt: components["schemas"]["Time"];
+            shipAt: components["schemas"]["Time"];
+        };
+        StatusEntry: {
+            state: components["schemas"]["OrderState"];
+            at: components["schemas"]["Time"];
+        };
+        Delay: {
+            shipAt: components["schemas"]["Time"];
+            contact: components["schemas"]["Text"];
+            reason: components["schemas"]["Text"];
+        };
+        AvailableSpool: {
+            id: components["schemas"]["Id"];
+            material: components["schemas"]["Text"];
+            color: components["schemas"]["Text"];
+        };
+        Catalog: {
+            spools: components["schemas"]["AvailableSpool"][];
+        };
+        Dashboard: {
+            orders: components["schemas"]["Id"][];
+            reviews: components["schemas"]["Id"][];
+            payments: components["schemas"]["Id"][];
+            dead: components["schemas"]["Quantity"];
+            overdue: components["schemas"]["Quantity"];
+            pendingMail: components["schemas"]["Quantity"];
+            queue: components["schemas"]["Quantity"];
+            mail: {
+                [key: string]: unknown;
+            }[];
+        };
+        SandboxOptions: {
+            deferWebhook?: boolean;
+        };
         Model: {
+            geometry?: components["schemas"]["Geometry"];
             versionId: components["schemas"]["Id"];
             id: components["schemas"]["Id"];
             state: components["schemas"]["ModelState"];
         };
         Part: {
+            spoolId?: components["schemas"]["Id"];
             partId: components["schemas"]["Id"];
             quantity: components["schemas"]["Count"];
         };
         QuoteRequest: {
+            /** Format: email */
+            email: string;
+            requirements?: components["schemas"]["Text"];
             modelVersionId: components["schemas"]["Id"];
             parts: components["schemas"]["Part"][];
         };
-        Estimate: {
-            id: components["schemas"]["Id"];
-            state: components["schemas"]["QuoteState"];
-            currency: components["schemas"]["Currency"];
-            estimatedPartyPrice: components["schemas"]["Money"];
-        };
+        Estimate: components["schemas"]["Offer"];
         Total: {
             currency: components["schemas"]["Currency"];
             partyPrice: components["schemas"]["Money"];
@@ -784,6 +981,11 @@ export interface components {
             grandTotal: components["schemas"]["Money"];
         };
         Offer: {
+            estimatedPartyPrice: components["schemas"]["Money"];
+            request: components["schemas"]["QuoteRequest"];
+            plan: components["schemas"]["BedPlan"];
+            reservationId?: components["schemas"]["Id"];
+            tariffProfileId: components["schemas"]["Id"];
             id: components["schemas"]["Id"];
             state: components["schemas"]["QuoteState"];
             modelVersionId: components["schemas"]["Id"];
@@ -797,13 +999,27 @@ export interface components {
             reason: components["schemas"]["Text"];
         };
         Acceptance: {
-            reservationId: components["schemas"]["Id"];
+            reservationId?: components["schemas"]["Id"];
         };
         Checkout: {
+            recipient: components["schemas"]["Text"];
+            confirmedTotal: components["schemas"]["Total"];
             quoteVersionId: components["schemas"]["Id"];
             deliveryAddress: components["schemas"]["Text"];
         };
         Order: {
+            paymentId: components["schemas"]["Id"];
+            paymentState: components["schemas"]["PaymentState"];
+            paymentUrl?: components["schemas"]["Text"];
+            refunded?: components["schemas"]["Money"];
+            shipAt: components["schemas"]["Time"];
+            trackingNumber?: components["schemas"]["Text"];
+            carrier?: components["schemas"]["Text"];
+            recipient: components["schemas"]["Text"];
+            deliveryAddress: components["schemas"]["Text"];
+            email: components["schemas"]["Text"];
+            jobs?: components["schemas"]["Job"][];
+            history: components["schemas"]["StatusEntry"][];
             id: components["schemas"]["Id"];
             state: components["schemas"]["OrderState"];
             quoteVersionId: components["schemas"]["Id"];
@@ -813,6 +1029,7 @@ export interface components {
             reason: components["schemas"]["Text"];
         };
         PaymentEvent: {
+            orderId: components["schemas"]["Id"];
             eventId: components["schemas"]["Text"];
             paymentId: components["schemas"]["Id"];
             state: components["schemas"]["PaymentState"];
@@ -862,13 +1079,20 @@ export interface components {
             role: components["schemas"]["Role"];
         };
         Printer: {
+            x: components["schemas"]["Count"];
+            y: components["schemas"]["Count"];
+            z: components["schemas"]["Count"];
+            nozzle: number;
             name: components["schemas"]["Text"];
         };
         Profile: {
+            material: components["schemas"]["Text"];
+            nozzle: number;
             printerId: components["schemas"]["Id"];
             name: components["schemas"]["Text"];
         };
         Spool: {
+            color: components["schemas"]["Text"];
             material: components["schemas"]["Text"];
             milligrams: components["schemas"]["Count"];
         };
@@ -894,6 +1118,8 @@ export interface components {
             parts: components["schemas"]["Part"][];
         };
         Job: {
+            parts?: components["schemas"]["Part"][];
+            printerId?: components["schemas"]["Id"];
             id: components["schemas"]["Id"];
             state: components["schemas"]["JobState"];
         };
@@ -903,6 +1129,7 @@ export interface components {
             defective: components["schemas"]["Quantity"];
         };
         AttemptReport: {
+            reason?: components["schemas"]["Text"];
             state: components["schemas"]["AttemptState"];
             parts: components["schemas"]["Result"][];
         };
@@ -1264,7 +1491,9 @@ export interface operations {
             404: components["responses"]["Problem"];
             409: components["responses"]["Problem"];
             422: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
         };
     };
     createQuote: {
@@ -1296,7 +1525,9 @@ export interface operations {
             403: components["responses"]["Problem"];
             409: components["responses"]["Problem"];
             422: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
         };
     };
     getQuote: {
@@ -1323,7 +1554,9 @@ export interface operations {
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
         };
     };
     getOffer: {
@@ -1350,7 +1583,9 @@ export interface operations {
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
         };
     };
     acceptQuote: {
@@ -1385,7 +1620,9 @@ export interface operations {
             404: components["responses"]["Problem"];
             409: components["responses"]["Problem"];
             422: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
         };
     };
     checkout: {
@@ -1417,7 +1654,9 @@ export interface operations {
             403: components["responses"]["Problem"];
             409: components["responses"]["Problem"];
             422: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
         };
     };
     getOrder: {
@@ -1444,7 +1683,9 @@ export interface operations {
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
         };
     };
     cancelOrder: {
@@ -1479,7 +1720,9 @@ export interface operations {
             404: components["responses"]["Problem"];
             409: components["responses"]["Problem"];
             422: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
         };
     };
     paymentWebhook: {
@@ -1510,7 +1753,9 @@ export interface operations {
             401: components["responses"]["Problem"];
             409: components["responses"]["Problem"];
             422: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
         };
     };
     reviewQuote: {
@@ -1545,7 +1790,9 @@ export interface operations {
             404: components["responses"]["Problem"];
             409: components["responses"]["Problem"];
             422: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
         };
     };
     reviseQuote: {
@@ -1580,7 +1827,9 @@ export interface operations {
             404: components["responses"]["Problem"];
             409: components["responses"]["Problem"];
             422: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
         };
     };
     inspectOrder: {
@@ -1607,7 +1856,9 @@ export interface operations {
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
         };
     };
     cancelByOperator: {
@@ -1642,7 +1893,9 @@ export interface operations {
             404: components["responses"]["Problem"];
             409: components["responses"]["Problem"];
             422: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
         };
     };
     refundPayment: {
@@ -1677,7 +1930,9 @@ export interface operations {
             404: components["responses"]["Problem"];
             409: components["responses"]["Problem"];
             422: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
         };
     };
     reconcilePayment: {
@@ -1712,7 +1967,9 @@ export interface operations {
             404: components["responses"]["Problem"];
             409: components["responses"]["Problem"];
             422: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
         };
     };
     reserve: {
@@ -1744,7 +2001,9 @@ export interface operations {
             403: components["responses"]["Problem"];
             409: components["responses"]["Problem"];
             422: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
         };
     };
     releaseReservation: {
@@ -1779,7 +2038,9 @@ export interface operations {
             404: components["responses"]["Problem"];
             409: components["responses"]["Problem"];
             422: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
         };
     };
     createStaff: {
@@ -1813,6 +2074,7 @@ export interface operations {
             422: components["responses"]["Problem"];
             429: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
         };
     };
     createTariff: {
@@ -1844,7 +2106,9 @@ export interface operations {
             403: components["responses"]["Problem"];
             409: components["responses"]["Problem"];
             422: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
         };
     };
     createPrinter: {
@@ -1876,7 +2140,9 @@ export interface operations {
             403: components["responses"]["Problem"];
             409: components["responses"]["Problem"];
             422: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
         };
     };
     createProfile: {
@@ -1908,7 +2174,9 @@ export interface operations {
             403: components["responses"]["Problem"];
             409: components["responses"]["Problem"];
             422: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
         };
     };
     createSpool: {
@@ -1940,7 +2208,9 @@ export interface operations {
             403: components["responses"]["Problem"];
             409: components["responses"]["Problem"];
             422: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
         };
     };
     createJob: {
@@ -1972,7 +2242,9 @@ export interface operations {
             403: components["responses"]["Problem"];
             409: components["responses"]["Problem"];
             422: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
         };
     };
     recordAttempt: {
@@ -2007,7 +2279,9 @@ export interface operations {
             404: components["responses"]["Problem"];
             409: components["responses"]["Problem"];
             422: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
         };
     };
     checkQuality: {
@@ -2042,7 +2316,9 @@ export interface operations {
             404: components["responses"]["Problem"];
             409: components["responses"]["Problem"];
             422: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
         };
     };
     createShipment: {
@@ -2074,7 +2350,9 @@ export interface operations {
             403: components["responses"]["Problem"];
             409: components["responses"]["Problem"];
             422: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
         };
     };
     setTracking: {
@@ -2109,7 +2387,232 @@ export interface operations {
             404: components["responses"]["Problem"];
             409: components["responses"]["Problem"];
             422: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
+        };
+    };
+    catalog: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Catalog"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
+        };
+    };
+    dashboard: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Dashboard"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
+        };
+    };
+    inspectQuote: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Offer"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
+        };
+    };
+    delayOrder: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Delay"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Order"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
+        };
+    };
+    sandboxPay: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["SandboxOptions"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Payment"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
+        };
+    };
+    confirmSandbox: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LinkToken"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Payment"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
+        };
+    };
+    paymentPage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/html": string;
+                };
+            };
+            400: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
         };
     };
 }

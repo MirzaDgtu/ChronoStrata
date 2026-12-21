@@ -14,7 +14,8 @@ test('version and operation catalog', () => {
   for (const id of ['createSession', 'loginStaff', 'resumeGuest', 'createLink', 'revokeLinks',
     'logoutGuest', 'logoutStaff', 'uploadModel', 'confirmModel', 'createQuote', 'acceptQuote',
     'checkout', 'getOrder', 'cancelOrder', 'paymentWebhook', 'refundPayment', 'reconcilePayment',
-    'reserve', 'createJob', 'recordAttempt', 'checkQuality', 'createShipment', 'setTracking']) {
+    'reserve', 'createJob', 'recordAttempt', 'checkQuality', 'createShipment', 'setTracking',
+    'dashboard', 'catalog', 'inspectQuote', 'sandboxPay', 'confirmSandbox', 'delayOrder']) {
     assert.ok(ids.includes(id), id)
   }
 })
@@ -24,7 +25,7 @@ for (const [path, route] of Object.entries(api.paths)) {
     test(method + ' ' + path, () => {
       const scheme = path.startsWith('/operator/') ? 'Staff' :
         path === '/payments/webhook' ? 'Signature' : 'Guest'
-      const isPublic = ['createSession', 'loginStaff', 'resumeGuest'].includes(op.operationId)
+      const isPublic = ['createSession', 'loginStaff', 'resumeGuest', 'confirmSandbox', 'paymentPage'].includes(op.operationId)
       assert.deepEqual(op.security, isPublic ? [] : [{ [scheme]: [] }])
       const errors = [400, 500]
       if (op.security.length) errors.push(401)
