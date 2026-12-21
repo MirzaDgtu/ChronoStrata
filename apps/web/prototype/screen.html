@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#ffffff">
+  <title>Новый заказ · ChronoStrata</title>
+  <!-- styles -->
+</head>
+<body>
+  <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="box" viewBox="0 0 24 24"><path d="M3 7l9-5 9 5v10l-9 5-9-5zM3 7l9 5 9-5m-9 5v10M7.5 4.5l9 5v4"/></symbol>
+    <symbol id="cube" viewBox="0 0 24 24"><path d="M3 7l9-5 9 5v10l-9 5-9-5zM3 7l9 5 9-5m-9 5v10"/></symbol>
+    <symbol id="upload" viewBox="0 0 24 24"><path d="M12 16V3m-5 5 5-5 5 5M3 15v4a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-4"/></symbol>
+    <symbol id="tick" viewBox="0 0 24 24"><path d="m5 12 4.5 4.5L19 7" stroke-width="2.6"/></symbol>
+    <symbol id="add" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></symbol>
+    <symbol id="subtract" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+    <symbol id="arrow" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></symbol>
+    <symbol id="turn" viewBox="0 0 24 24"><path d="M3 10a9 9 0 1 1 2.25 8M3 4v6h6"/></symbol>
+    <symbol id="rotate" viewBox="0 0 24 24"><path d="M19 7c2.1 1.2 3 2.8 3 4.6 0 3-4.5 5.4-10 5.4S2 14.6 2 11.6c0-2.3 2.5-4.2 6-5M10 14l3 3-3 3"/><path d="m8 3 3 3-3 3"/></symbol>
+    <symbol id="expand" viewBox="0 0 24 24"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/></symbol>
+    <symbol id="collapse" viewBox="0 0 24 24"><path d="M3 9h6V3m6 0v6h6m0 6h-6v6m-6 0v-6H3"/></symbol>
+    <symbol id="ruler" viewBox="0 0 24 24"><path d="m2 15 13-13 7 7L9 22zM6 11l2.5 2.5M9 8l1.8 1.8M12 5l2.5 2.5"/></symbol>
+    <symbol id="info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-9v.5"/></symbol>
+    <symbol id="note" viewBox="0 0 24 24"><path d="M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-6 4V6a2 2 0 0 1 2-2Zm3 5h8m-8 4h5"/></symbol>
+    <symbol id="close" viewBox="0 0 24 24"><path d="m5 5 14 14M19 5 5 19"/></symbol>
+    <symbol id="menu" viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18"/></symbol>
+    <symbol id="lock" viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M7 10V7a5 5 0 1 1 10 0v3m-5 4v3"/></symbol>
+    <symbol id="spool" viewBox="0 0 44 44">
+      <ellipse cx="27" cy="19" rx="12" ry="16" transform="rotate(-20 27 19)" fill="#e6e7ea"/>
+      <path d="M12 10 24 5c13-3 20 23 9 28l-12 5" fill="#b6bac2"/>
+      <path d="M15 9c11-4 20 23 10 27M18 8c11-4 20 23 10 27M21 7c11-4 20 23 10 27" stroke-width="1.1"/>
+      <g transform="rotate(-20 17 24)"><ellipse cx="17" cy="24" rx="12" ry="16" fill="#f7f8fa"/><ellipse cx="17" cy="24" rx="5" ry="6.4" fill="#9ca1ac"/><path d="M16 20c-2 2-2 6 0 8"/></g>
+    </symbol>
+  </svg>
+  <a class="skip" href="#order">Перейти к настройкам</a>
+  <header>
+    <div class="wrap bar">
+      <div class="brand" translate="no">
+        <svg viewBox="0 0 40 40" aria-hidden="true" width="38" height="38">
+          <path fill="currentColor" d="M1 11 20 1l19 10-19 10zM1 20l5.5-3L20 24l13.5-7 5.5 3-19 10zM1 29l5.5-3L20 33l13.5-7 5.5 3-19 10z"/>
+        </svg>ChronoStrata
+      </div>
+      <nav id="nav" aria-label="Навигация">
+        <a aria-current="page" href="#order">Конфигуратор</a>
+        <button data-open="materials">Материалы</button>
+        <button data-open="help">Как это работает</button>
+      </nav>
+      <button class="outlined orders" data-open="history"><svg><use href="#box"/></svg>Мои заявки</button>
+      <button id="toggle-menu" class="icon" aria-expanded="false" aria-controls="nav" aria-label="Меню"><svg><use href="#menu"/></svg></button>
+    </div>
+  </header>
+
+  <main id="order" class="wrap">
+    <section class="intro">
+      <h1>Новый заказ</h1>
+      <ol class="steps" aria-label="Этапы заказа">
+        <li><button data-open="upload-model"><span><svg><use href="#tick"/></svg></span>Модель</button></li>
+        <li aria-current="step"><span>2</span>Параметры</li>
+        <li><span>3</span>Заявка</li>
+      </ol>
+    </section>
+    <div class="workspace">
+      <section class="model" aria-label="Модель и размеры">
+        <div class="stage" id="stage">
+          <div class="shade"></div>
+          <canvas id="view" tabindex="0" aria-label="Трёхмерная модель. Для вращения перетащите её или нажимайте стрелки, для масштаба используйте плюс и минус."></canvas>
+          <p id="graphics-error" hidden>Для просмотра модели включите WebGL 2 в браузере.</p>
+          <div class="stage-head">
+            <div class="file"><svg><use href="#cube"/></svg><strong id="filename">Helical_Gear.stl</strong><small id="sample">Пример</small></div>
+            <button class="outlined" data-open="upload-model"><svg><use href="#upload"/></svg>Загрузить<span> модель</span></button>
+          </div>
+          <svg id="axes" viewBox="-45 -45 90 90" aria-hidden="true">
+            <g color="#d15342"><line/><text>X</text></g>
+            <g color="#318d60"><line/><text>Y</text></g>
+            <g color="#3a76cc"><line/><text>Z</text></g>
+            <circle r="3.8" fill="#656b74" stroke="white" stroke-width="1.5"/>
+          </svg>
+          <div class="tools" role="group" aria-label="Управление моделью">
+            <button id="out" class="icon" aria-label="Уменьшить"><svg><use href="#subtract"/></svg></button>
+            <button id="in" class="icon" aria-label="Увеличить"><svg><use href="#add"/></svg></button>
+            <i></i>
+            <button id="spin" class="icon" aria-label="Повернуть модель"><svg><use href="#rotate"/></svg></button>
+            <button id="reset" class="icon" aria-label="Исходный вид"><svg><use href="#turn"/></svg></button>
+          </div>
+          <button id="expand-view" class="icon" aria-label="Развернуть просмотр"><svg><use href="#expand"/></svg></button>
+        </div>
+        <div class="dimensions">
+          <div><svg><use href="#ruler"/></svg>Габариты<span id="size">84 × 84 × 32 мм</span></div>
+          <label><input type="checkbox" id="confirm" aria-describedby="size-error">Размеры верны</label>
+        </div>
+        <p id="size-error" class="error" role="alert" hidden></p>
+      </section>
+
+      <section class="panel" aria-labelledby="settings">
+        <div class="panel-title"><h2 id="settings">Параметры печати</h2><span>FDM</span></div>
+        <div class="material-field">
+          <h3>Материал</h3>
+          <button data-open="materials" class="material">
+            <svg><use href="#spool"/></svg>
+            <span><b>PLA</b><small>Для макетов и декора</small></span>
+            <svg><use href="#info"/></svg>
+          </button>
+        </div>
+        <div class="colors">
+          <h3 id="color-title">Цвет <output id="color-name"></output></h3>
+          <div id="swatches" role="radiogroup" aria-labelledby="color-title"></div>
+        </div>
+        <div class="quantity">
+          <label for="copies">Количество</label>
+          <div class="stepper">
+            <button class="icon" id="less" aria-label="На одну меньше"><svg><use href="#subtract"/></svg></button>
+            <input id="copies" name="copies" type="number" inputmode="numeric" min="1" max="100" value="1" required>
+            <button class="icon" id="more" aria-label="На одну больше"><svg><use href="#add"/></svg></button>
+          </div>
+        </div>
+        <details id="comment">
+          <summary><svg><use href="#note"/></svg>Комментарий к заказу<svg><use href="#add"/></svg></summary>
+          <textarea id="notes" name="notes" rows="3" maxlength="500" aria-label="Комментарий к заказу" placeholder="Укажите допуски или требования к поверхности…" autocomplete="off"></textarea>
+        </details>
+        <div class="action">
+          <button class="primary" id="quote">Запросить расчёт<svg><use href="#arrow"/></svg></button>
+          <p>Стоимость и срок подтвердит мастер</p>
+        </div>
+      </section>
+    </div>
+    <footer>
+      <span><svg><use href="#lock"/></svg>Файл остаётся в вашем браузере</span>
+      <span>Деморежим</span>
+    </footer>
+  </main>
+
+  <dialog id="upload-model" aria-labelledby="upload-title">
+    <h2 id="upload-title">Загрузить модель</h2>
+    <p>Для просмотра выберите STL до 32&nbsp;МиБ. Размеры считаем в миллиметрах. Проверка 3MF доступна только на сервере.</p>
+    <input type="file" id="file" accept=".stl" hidden>
+    <button id="pick" class="primary"><svg><use href="#upload"/></svg>Выбрать STL</button>
+    <p class="error" id="file-error" role="alert" hidden></p>
+    <button id="restore" class="outlined wide">Вернуть пример</button>
+  </dialog>
+  <dialog id="materials" aria-labelledby="materials-title">
+    <h2 id="materials-title">Материалы</h2>
+    <p>Для пробного заказа доступен PLA. Он подходит для макетов, декора и проверки формы детали.</p>
+    <p>Если деталь будет нагреваться или работать под нагрузкой, опишите условия в комментарии. Мастер уточнит выбор пластика перед печатью.</p>
+    <p>Палитра в макете условная. Оттенок готовой детали зависит от катушки и освещения.</p>
+  </dialog>
+  <dialog id="help" aria-labelledby="help-title">
+    <h2 id="help-title">Как это работает</h2>
+    <ol>
+      <li>Загрузите STL или попробуйте пример. Вращайте модель мышью или пальцем и сверьте размеры.</li>
+      <li>Выберите цвет и количество. Укажите назначение и пожелания к детали.</li>
+      <li>Проверьте заявку. В мастерской оператор проверит модель, согласует стоимость и дату отправки.</li>
+    </ol>
+    <p>Это интерактивный макет. Заявки сохраняются в памяти открытой страницы. Отправка и оплата отключены.</p>
+  </dialog>
+  <dialog id="history" aria-labelledby="history-title">
+    <h2 id="history-title">Мои заявки</h2>
+    <div id="requests"><p>Пока нет заявок. Выберите параметры и нажмите «Запросить расчёт».</p></div>
+    <p>Демозаявки доступны до перезагрузки страницы.</p>
+  </dialog>
+  <dialog id="estimate" aria-labelledby="estimate-title">
+    <h2 id="estimate-title">Предварительный расчёт</h2>
+    <p id="estimate-spec"></p>
+    <dl class="breakdown">
+      <div><dt>Печать партии</dt><dd id="print"></dd></div>
+      <div><dt>Доставка</dt><dd id="delivery"></dd></div>
+      <div><dt>Итого</dt><dd id="total"></dd></div>
+    </dl>
+    <p>Это пример по тестовому тарифу. Фактическую цену и дату отправки мастер подтвердит после проверки модели.</p>
+    <button id="continue" class="primary">Перейти к заявке<svg><use href="#arrow"/></svg></button>
+    <button class="outlined wide" id="edit">Изменить параметры</button>
+  </dialog>
+  <dialog id="request" aria-labelledby="request-title">
+    <h2 id="request-title">Заявка на расчёт</h2>
+    <p id="summary"></p>
+    <form id="request-form">
+      <label>Для чего нужна деталь?
+        <input name="purpose" required maxlength="180" pattern=".*\S.*" placeholder="Например, для проверки сборки…" autocomplete="off">
+      </label>
+      <label>Город или индекс<input name="city" required maxlength="100" pattern=".*\S.*" placeholder="Например, Казань…" autocomplete="address-level2"></label>
+      <label>Желаемая дата получения <small>Необязательно</small>
+        <input name="date" type="date" autocomplete="off">
+      </label>
+      <label>Электронная почта<input type="email" name="email" maxlength="254" autocomplete="email" spellcheck="false" required placeholder="mail@example.com…"></label>
+      <p>Для демонстрации используйте тестовые данные. Мастерская не получит эту заявку.</p>
+      <button class="primary">Создать демозаявку<svg><use href="#arrow"/></svg></button>
+    </form>
+  </dialog>
+  <!-- scripts -->
+</body>
+</html>
