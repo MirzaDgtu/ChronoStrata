@@ -6,12 +6,14 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"io"
 	"mime"
 	"net/http"
 	"strings"
 
+	"github.com/MirzaDgtu/ChronoStrata/internal/postgres"
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -19,9 +21,10 @@ import (
 )
 
 type model struct {
-	ID        string `json:"id"`
-	VersionID string `json:"versionId"`
-	State     string `json:"state"`
+	Geometry  json.RawMessage `json:"geometry,omitempty"`
+	ID        string          `json:"id"`
+	VersionID string          `json:"versionId"`
+	State     string          `json:"state"`
 }
 
 func (s *Service) model(w http.ResponseWriter, r *http.Request, a actor) int {
@@ -31,8 +34,8 @@ func (s *Service) model(w http.ResponseWriter, r *http.Request, a actor) int {
 		return 400
 	}
 	err = s.db.QueryRow(r.Context(), `
- SELECT f.id,v.id,v.state FROM model_files f JOIN model_versions v ON v.model_file_id=f.id
- WHERE f.id=$1 AND f.owner_id=$2 ORDER BY v.version DESC LIMIT 1`, id.String(), a.id).Scan(&m.ID, &m.VersionID, &m.State)
+ SELECT f.id,v.id,v.state,v.metadata FROM model_files f JOIN model_versions v ON v.model_file_id=f.id
+ WHERE f.id=$1 AND f.owner_id=$2 ORDER BY v.version DESC LIMIT 1`, id.String(), a.id).Scan(&m.ID, &m.VersionID, &m.State, &m.Geometry)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return 404
 	}
@@ -150,6 +153,10 @@ func (s *Service) upload(w http.ResponseWriter, r *http.Request, a actor) int {
 		if err != nil {
 			return 500
 		}
+	}
+	payload, _ := json.Marshal(m.VersionID)
+	if _, err = postgres.Enqueue(ctx, tx, postgres.Jobs, "geometry", payload, 3); err != nil {
+		return 500
 	}
 	_, err = tx.Exec(ctx, `UPDATE idempotency_records SET response_snapshot=$4
  WHERE scope=$1 AND actor=$2 AND key=$3`, scope, a.id, key, m)

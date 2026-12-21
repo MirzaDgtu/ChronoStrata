@@ -64,10 +64,16 @@ logs:
 migrate:
 	$(GO) run ./cmd/migrate
 
-api:
+.PHONY: geometry
+geometry: export GOOS := wasip1
+geometry: export GOARCH := wasm
+geometry:
+	$(GO) build -trimpath -o bin/geometry.wasm ./cmd/geometry
+
+api: geometry
 	$(GO) run ./cmd/api
 
-dev: up
+dev: up geometry
 	$(GO) run ./cmd/migrate
 	$(GO) run ./cmd/api
 
@@ -94,7 +100,7 @@ integration: export S3_ENDPOINT := 127.0.0.1:$(S3_PORT)
 integration: export S3_TLS := false
 integration: export S3_ACCESS_KEY := $(MINIO_ROOT_USER)
 integration: export S3_SECRET_KEY := $(MINIO_ROOT_PASSWORD)
-integration: up
+integration: up geometry
 	$(GO) test -race -count=1 -p 1 ./...
 
 generate:

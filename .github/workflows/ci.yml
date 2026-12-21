@@ -31,6 +31,7 @@ jobs:
           cache-dependency-path: apps/api/go.sum
       - run: go build ./...
       - run: go vet ./...
+      - run: GOOS=wasip1 GOARCH=wasm go build -trimpath -o bin/geometry.wasm ./cmd/geometry
       - run: DATABASE_URL="$TEST_DATABASE_URL" go run ./cmd/migrate
       - run: docker compose up -d --wait s3
         working-directory: .

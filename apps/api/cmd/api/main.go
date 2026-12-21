@@ -39,6 +39,11 @@ func run(logger *slog.Logger) error {
 	if err != nil {
 		return err
 	}
+	stopWorker, err := service.StartWorker(ctx, logger)
+	if err != nil {
+		return err
+	}
+	defer stopWorker()
 	cleanup, cancelCleanup := context.WithCancel(ctx)
 	stopped := make(chan struct{})
 	go func() {
