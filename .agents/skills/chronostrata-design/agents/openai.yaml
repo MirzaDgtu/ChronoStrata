@@ -1,0 +1,8 @@
+interface:
+  display_name: "ChronoStrata Design"
+  brand_color: "#FF7138"
+  short_description: "Стиль и проверка интерфейсов ChronoStrata"
+  default_prompt: "Примени $chronostrata-design к новому экрану и проверь обе темы."
+
+policy:
+  allow_implicit_invocation: true

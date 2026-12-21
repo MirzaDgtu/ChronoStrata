@@ -27,18 +27,25 @@ button:not(:disabled):hover, summary:hover, a:hover { color: #b63d08 }
 :focus-visible { outline: 3px solid #315ca7; outline-offset: 4px }
 .skip { position: absolute; left: 10px; top: -200px; padding: 12px; background: white; z-index: 10 }
 .skip:focus { top: 10px }
-svg:not(#axes, .brand svg) {
+svg:not(#axes) {
   width: 20px; height: 20px; flex: none;
   fill: none; stroke: currentColor; stroke-width: 1.8;
   stroke-linecap: round; stroke-linejoin: round;
 }
 .wrap { width: min(1320px, 90%); margin-inline: auto }
-header { border-bottom: 1px solid var(--line) }
+header {
+  --menu-bg: linear-gradient(105deg, #1e2b31, #243137 26%, #19262e 73%, #0e191f);
+  background: var(--menu-bg);
+  color: #fff;
+  border-bottom: 1px solid #ffffff24;
+}
+header :focus-visible { outline-color: #ffb28c }
+header button:not(:disabled):hover, header a:hover { color: #ffb28c }
+header .icon:not(:disabled):hover { background: #ffffff14; color: white }
 .bar { height: 80px; gap: clamp(44px, 7vw, 118px) }
 .brand { font-size: 24px; letter-spacing: -1.1px; font-weight: 800; gap: 10px }
-.brand svg { color: var(--accent) }
-nav { height: 100%; gap: clamp(22px, 3vw, 46px); font-size: 14px; color: #555b64 }
-nav [aria-current] { display: grid; height: 100%; align-items: center; color: #1b1d21; position: relative }
+nav { height: 100%; gap: clamp(22px, 3vw, 46px); font-size: 14px; color: #d3dce0 }
+nav [aria-current] { display: grid; height: 100%; align-items: center; color: white; position: relative }
 nav [aria-current]::after {
   content: ""; position: absolute; inset: auto 0 -1px;
   height: 3px; background: var(--accent); border-radius: 2px 2px 0 0;
@@ -48,7 +55,9 @@ nav [aria-current]::after {
   padding: 0 17px; min-height: 44px; font-size: 14px;
 }
 .outlined:hover, .material:hover { border-color: #afb3ba }
-.orders { margin-left: auto }
+.bar-actions { margin-left: auto; display: flex; align-items: center; gap: 14px }
+[data-theme=dark] .moon, [data-theme=light] .sun { display: none }
+.orders { background: #ffffff0a; border-color: #ffffff66 }
 .intro { justify-content: space-between; margin-block: clamp(26px, 4.3vh, 48px) 28px }
 h1 { font-size: clamp(32px, 2.65vw, 40px); letter-spacing: -0.045em; line-height: 1.22; font-weight: 780 }
 .steps { list-style: none; padding: 0; font-size: 14px; font-weight: 645 }
@@ -197,6 +206,59 @@ textarea { resize: vertical; margin: 0 0 16px; font-size: 14px }
 #requests article p { margin-top: 6px }
 body:has(dialog[open]) { overflow: hidden }
 
+:root[data-theme=dark] {
+  color-scheme: dark;
+  background: #0e171d;
+  color: #f3f6f8;
+  --line: #30414b;
+  --muted: #b0bfc8;
+  --surface: #18252e;
+  --raised: #24343f;
+  --border: #465b69;
+  --accent: #ff7138;
+  --warning: #ff9984;
+}
+[data-theme=dark] {
+  & :focus-visible { outline-color: #ffbd97 }
+  & .panel, & .model, & dialog, & .skip { background: var(--surface) }
+  & dialog { border: 1px solid var(--line) }
+  & dialog::backdrop { background: #04090ecc }
+  & .stage {
+    background-color: #1c2c36;
+    background-image: radial-gradient(#455b68 0.78px, transparent 1px),
+      radial-gradient(ellipse at 46% 38%, #2a3e49, #14212a 85%);
+    background-size: 19px 19px, cover;
+  }
+  & .shade { background: radial-gradient(closest-side, #03090de6, transparent) }
+  & #axes { filter: brightness(1.55) }
+  & .tools, & #expand-view, & .outlined:not(.orders), & .material, & .stepper {
+    background: var(--raised); border-color: var(--border);
+  }
+  & .material svg:first-child { color: #18252e }
+  & .material svg:last-child, & footer, & .steps li:last-child { color: var(--muted) }
+  & .panel-title span, & .file small, & .steps li:last-child span, & .breakdown {
+    background: #2b3e4a; color: #d5e0e7;
+  }
+  & .breakdown div:last-child { border-color: var(--border) }
+  & .steps li + li::before { background: var(--border) }
+  & .steps button span { background: #cedce4; color: #14212a }
+  & .steps [aria-current] span, & .primary { background: var(--accent); color: #1a100b }
+  & .primary:not(:disabled):hover { background: #ff9061; color: #1a100b }
+  & :is(main, dialog) button:not(:disabled, .primary):hover, & summary:hover, & a.skip:hover { color: #ffae83 }
+  & :is(main, dialog) .icon:not(:disabled):hover { background: #374b57 }
+  & .outlined:not(.orders):hover, & .material:hover { border-color: #8ca1ae }
+  & #size { color: #f3f6f8 }
+  & #confirm:checked::before { border-color: #1a100b }
+  & .error { color: var(--warning) }
+  & #confirm[aria-invalid=true] { border-color: var(--warning) }
+  & #copies { background: transparent }
+  & form input, & textarea { background: #101b22; border-color: var(--border) }
+  & .swatch { box-shadow: inset 0 0 0 1px #ffffff42 }
+  & .swatch:hover { box-shadow: inset 0 0 0 2px #ffffff99 }
+  & .swatch:checked { outline-color: color-mix(in srgb, var(--color), white 38%) }
+  & .swatch:focus-visible { outline-color: white }
+}
+
 @media (max-height: 820px) and (min-width: 901px) {
   .bar { height: 68px }
   .intro { margin-block: 23px }
@@ -221,13 +283,14 @@ body:has(dialog[open]) { overflow: hidden }
 }
 @media (max-width: 900px) {
   .wrap { width: min(92%, 690px) }
-  .bar { height: 68px; gap: 12px }
+  .bar { height: 68px; gap: 6px }
+  .bar-actions { gap: 6px }
   .brand { font-size: 21px; gap: 7px }
-  .brand svg { width: 32px }
+  .brand img { width: 32px; height: 32px }
   #toggle-menu { display: flex !important; margin-right: -8px }
-  nav { display: none; position: absolute; inset: 69px 0 auto; z-index: 3; height: auto; padding: 18px 4%; background: white; box-shadow: 0 10px 15px #232a3215; font-size: 15px }
+  nav { display: none; position: absolute; inset: 69px 0 auto; z-index: 3; height: auto; padding: 18px 4%; background: var(--menu-bg); box-shadow: 0 10px 15px #232a3215; font-size: 15px }
   nav.open { display: flex; flex-direction: column; align-items: start }
-  nav [aria-current]::after { display: none }
+  nav [aria-current]::after { bottom: -5px }
   .workspace { grid-template-columns: 1fr }
   .intro { margin: 25px 0 20px }
   h1 { font-size: 28px }
@@ -270,8 +333,15 @@ body:has(dialog[open]) { overflow: hidden }
   dialog .icon { right: 12px; top: 15px }
   footer { flex-wrap: wrap; font-size: 12px; gap: 10px }
 }
-@media (max-width: 400px) {
+@media (max-width: 460px) {
   .orders { font-size: 0; gap: 0 }
+}
+@media (max-width: 360px) {
+  .brand { font-size: 18px; gap: 4px }
+  .brand img { width: 27px; height: 27px }
+  .bar, .bar-actions { gap: 2px }
+}
+@media (max-width: 400px) {
   .steps { font-size: 12px }
   .steps li, .steps button { gap: 5px }
   .file svg, .dimensions div svg { display: none }

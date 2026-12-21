@@ -35,13 +35,19 @@ Use a short imperative subject describing the change, such as `Add module manife
 
 ## Agent Skills
 
-Project-scoped skills are stored in `.agents/skills/`, with pinned source revisions in `skills-lock.json`. The set covers the Superpowers development workflow, Go, PostgreSQL and OpenAPI, Docker, React/Next.js, Expo/EAS, and Playwright.
+Project-scoped skills are stored in `.agents/skills/`. External skills have pinned source revisions in `skills-lock.json`. The project maintains `chronostrata-design` directly in this repository.
 
 - Run `npx skills install` to restore the pinned skills after cloning.
 - Run `npx skills list` to inspect the installed skills.
 - Run `npx skills update -p -y` to update the project set and lock file.
 - Invoke each relevant skill before its task. Start Go implementation with the applicable workflow and Go skills; start Expo/EAS work with `expo-overview`.
 - Remote deployments, store submissions, paid provider operations, destructive Docker commands, and other hard-to-reverse actions require an explicit user request.
+
+## ChronoStrata Design
+
+Every agent, including reviewers and delegated agents, must use `$chronostrata-design` before planning, implementing or reviewing user-facing changes to ChronoStrata web, operator, mobile or prototype interfaces and brand assets. Read [.agents/skills/chronostrata-design/SKILL.md](.agents/skills/chronostrata-design/SKILL.md) directly if the skill is missing from the session catalog. Include this path in delegated UI tasks.
+
+Use the skill's visual references and rules for design decisions alongside relevant platform skills. Preserve both themes. For UI changes, report the screens, themes and viewport sizes or devices verified, plus any untested cases. When the user changes the shared style, update the skill and affected references together with the implementation.
 
 ## graphify
 

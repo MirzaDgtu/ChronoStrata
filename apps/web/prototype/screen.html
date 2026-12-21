@@ -1,10 +1,18 @@
 <!DOCTYPE html>
-<html lang="ru">
+<html lang="ru" data-theme="dark">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#ffffff">
+  <meta name="theme-color" content="#1e2b31">
+  <script>
+    try {
+      if (localStorage.getItem("chronostrata.theme") === "light") {
+        document.documentElement.dataset.theme = "light";
+      }
+    } catch { /* Storage can be disabled for local files. */ }
+  </script>
   <title>Новый заказ · ChronoStrata</title>
+  <link rel="icon" type="image/png" href="assets/favicon.png">
   <!-- styles -->
 </head>
 <body>
@@ -37,16 +45,20 @@
   <header>
     <div class="wrap bar">
       <div class="brand" translate="no">
-        <svg viewBox="0 0 40 40" aria-hidden="true" width="38" height="38">
-          <path fill="currentColor" d="M1 11 20 1l19 10-19 10zM1 20l5.5-3L20 24l13.5-7 5.5 3-19 10zM1 29l5.5-3L20 33l13.5-7 5.5 3-19 10z"/>
-        </svg>ChronoStrata
+        <img src="assets/logo.png" alt="" width="38" height="38">ChronoStrata
       </div>
       <nav id="nav" aria-label="Навигация">
         <a aria-current="page" href="#order">Конфигуратор</a>
         <button data-open="materials">Материалы</button>
         <button data-open="help">Как это работает</button>
       </nav>
-      <button class="outlined orders" data-open="history"><svg><use href="#box"/></svg>Мои заявки</button>
+      <div class="bar-actions">
+        <button id="theme" class="icon" aria-label="Светлая тема">
+          <svg viewBox="0 0 24 24" class="sun"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4m11.2 11.2L19 19M5 19l1.4-1.4M17.6 6.4 19 5"/></svg>
+          <svg viewBox="0 0 24 24" class="moon"><path d="M21 13A9 9 0 0 1 11 3a9 9 0 1 0 10 10Z"/></svg>
+        </button>
+        <button class="outlined orders" data-open="history"><svg><use href="#box"/></svg>Мои заявки</button>
+      </div>
       <button id="toggle-menu" class="icon" aria-expanded="false" aria-controls="nav" aria-label="Меню"><svg><use href="#menu"/></svg></button>
     </div>
   </header>

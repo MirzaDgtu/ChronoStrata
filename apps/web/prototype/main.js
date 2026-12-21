@@ -16,6 +16,21 @@ for (const panel of document.querySelectorAll("dialog")) {
 document.querySelectorAll("svg:not([aria-hidden])").forEach(svg => svg.setAttribute("aria-hidden", "true"));
 document.querySelectorAll("button.icon").forEach(btn => btn.title = btn.getAttribute("aria-label"));
 
+const themeButton = byId("theme");
+const root = document.documentElement;
+function updateThemeLabel() {
+  themeButton.title = root.dataset.theme === "dark" ? "Включить светлую тему" : "Включить тёмную тему";
+  themeButton.setAttribute("aria-label", themeButton.title);
+}
+updateThemeLabel();
+themeButton.onclick = () => {
+  root.dataset.theme = root.dataset.theme === "dark" ? "light" : "dark";
+  updateThemeLabel();
+  try {
+    localStorage.setItem("chronostrata.theme", root.dataset.theme);
+  } catch { /* Keep the selection for this page when storage is unavailable. */ }
+};
+
 function menu(open) {
   byId("toggle-menu").setAttribute("aria-expanded", open);
   byId("nav").classList.toggle("open", open);
