@@ -871,6 +871,8 @@ test("brush only paints the visible face and undo restores the base", async ({
     route.fulfill({ json: { spools } }),
   );
   await p.goto("/");
+  // Check viewer initialization before replacing the demo with the uploaded mesh.
+  await expect(p.locator("canvas[data-ready=true]")).toBeVisible();
   // Two parallel triangles. At the centre of the canvas the upper one hides the lower one.
   const mesh = Buffer.alloc(184);
   mesh.writeUInt32LE(2, 80);
@@ -919,6 +921,24 @@ test("brush only paints the visible face and undo restores the base", async ({
   await p.locator("canvas").click();
   await expect(panel).toContainText("1 из 4");
   await panel.getByRole("button", { name: "Отменить" }).click();
+  await expect(panel).toContainText("2 из 4");
+  await panel.getByRole("button", { name: "Отменить" }).click();
+  await expect(panel).toContainText("1 из 4");
+  const fill = panel.getByRole("button", { name: "Заливка", exact: true });
+  await fill.click();
+  await panel
+    .getByRole("button", { name: "Палитра и настройки заливки" })
+    .click();
+  await expect(panel.getByRole("slider")).toHaveValue("6");
+  await panel.getByRole("combobox").selectOption("part");
+  await panel
+    .getByRole("group", { name: "Цвет заливки" })
+    .getByRole("button", { name: "Синий" })
+    .click();
+  await expect(fill).toHaveAttribute("aria-pressed", "true");
+  await canvas.hover();
+  await expect(panel).toContainText("1 из 4");
+  await canvas.click();
   await expect(panel).toContainText("2 из 4");
   await panel.getByRole("button", { name: "Отменить" }).click();
   await expect(panel).toContainText("1 из 4");

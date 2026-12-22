@@ -1,8 +1,10 @@
 import type { S } from "@/shared/core";
 
 export type Paint = S["FacePaint"];
+export type FillMode = "relief" | "part" | "color";
 export type Brush = {
   radius: number;
+  fill?: { mode: FillMode; angle: number };
   color: string;
   apply: (faces: Set<number>) => void;
 };

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import {
   Brush,
+  PaintBucket,
   Eraser,
   Hand,
   Rotate3D,
@@ -13,11 +14,13 @@ import {
 } from "lucide-react";
 import { tint, type Spool } from "./help";
 
-export type Tool = "rotate" | "pan" | "brush" | "erase";
+import type { FillMode } from "./paint";
+export type Tool = "rotate" | "pan" | "brush" | "fill" | "erase";
 const tools = [
   ["rotate", "Поворот", Rotate3D],
   ["pan", "Перемещение", Hand],
   ["brush", "Кисть", Brush],
+  ["fill", "Заливка", PaintBucket],
   ["erase", "Ластик", Eraser],
 ] as const;
 
@@ -31,6 +34,10 @@ type Props = {
   ink?: Spool;
   extras: string[];
   radius: number;
+  fillMode: FillMode;
+  setFillMode: (mode: FillMode) => void;
+  angle: number;
+  setAngle: (angle: number) => void;
   resize: (n: number) => void;
   canDraw: boolean;
   selectTool: (tool: Tool) => void;
@@ -51,6 +58,10 @@ export function PaintTools({
   ink,
   extras,
   radius,
+  fillMode,
+  setFillMode,
+  angle,
+  setAngle,
   resize,
   canDraw,
   selectTool,
@@ -81,11 +92,15 @@ export function PaintTools({
       document.removeEventListener("keydown", escape);
     };
   }, [open]);
-  const label = single ? "Палитра и размер кисти" : "Цвет детали";
+  const label = single
+    ? tool === "fill"
+      ? "Палитра и настройки заливки"
+      : "Палитра и размер кисти"
+    : "Цвет детали";
   const preview = original ? "Показать результат печати" : "Показать оригинал";
   const swatch = (s: Spool, brush: boolean) => {
     const active = brush
-      ? ink?.id === s.id && tool === "brush"
+      ? ink?.id === s.id && (tool === "brush" || tool === "fill")
       : base?.id === s.id;
     const slot = extras.indexOf(s.id);
     return (
@@ -116,7 +131,8 @@ export function PaintTools({
         aria-label="Инструменты редактора"
       >
         {tools.map(([id, name, Icon]) =>
-          !single && (id === "brush" || id === "erase") ? null : (
+          !single &&
+          (id === "brush" || id === "fill" || id === "erase") ? null : (
             <button
               type="button"
               key={id}
@@ -124,7 +140,8 @@ export function PaintTools({
               aria-label={name}
               aria-pressed={tool === id}
               disabled={
-                (id === "brush" && !canDraw) || (id === "erase" && !clear)
+                ((id === "brush" || id === "fill") && !canDraw) ||
+                (id === "erase" && !clear)
               }
               onClick={() => {
                 show(false);
@@ -200,21 +217,52 @@ export function PaintTools({
           </div>
           {single && (
             <>
-              <label>
-                Радиус кисти · {radius} px
-                <input
-                  type="range"
-                  min="1"
-                  max="48"
-                  value={radius}
-                  onChange={(e) => resize(+e.target.value)}
-                />
-              </label>
-              <strong>Кисть · {ink?.color ?? "нет цвета"}</strong>
+              {tool === "fill" ? (
+                <>
+                  <label>
+                    Заливка
+                    <select
+                      value={fillMode}
+                      onChange={(e) => setFillMode(e.target.value as FillMode)}
+                    >
+                      <option value="relief">По рельефу</option>
+                      <option value="part">По связной детали</option>
+                      <option value="color">По цвету</option>
+                    </select>
+                  </label>
+                  {fillMode === "relief" && (
+                    <label>
+                      Порог изгиба · {angle}°
+                      <input
+                        type="range"
+                        min="1"
+                        max="45"
+                        value={angle}
+                        onChange={(e) => setAngle(+e.target.value)}
+                      />
+                    </label>
+                  )}
+                </>
+              ) : (
+                <label>
+                  Радиус кисти · {radius} px
+                  <input
+                    type="range"
+                    min="1"
+                    max="48"
+                    value={radius}
+                    onChange={(e) => resize(+e.target.value)}
+                  />
+                </label>
+              )}
+              <strong>
+                {tool === "fill" ? "Заливка" : "Кисть"} ·{" "}
+                {ink?.color ?? "нет цвета"}
+              </strong>
               <div
                 className="paint-swatches"
                 role="group"
-                aria-label="Цвет кисти"
+                aria-label={tool === "fill" ? "Цвет заливки" : "Цвет кисти"}
               >
                 {choices.map((s) => swatch(s, true))}
               </div>
@@ -233,9 +281,15 @@ export function PaintTools({
             {choices.map((s) => swatch(s, false))}
           </div>
           <small>
-            {single
-              ? "Кисть окрашивает видимые треугольники целиком. Ластик возвращает цвет основы."
-              : "Нажмите на нужную часть модели и выберите цвет."}
+            {tool === "fill"
+              ? fillMode === "relief"
+                ? "Увеличьте порог, чтобы заливка проходила через более глубокие сгибы."
+                : fillMode === "part"
+                  ? "Окрашивает всю связанную поверхность, включая обратную сторону."
+                  : "Заменяет цвет на соседних гранях того же цвета."
+              : single
+                ? "Кисть окрашивает видимые треугольники целиком. Ластик возвращает цвет основы."
+                : "Нажмите на нужную часть модели и выберите цвет."}
           </small>
         </div>
       )}

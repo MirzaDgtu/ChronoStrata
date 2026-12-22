@@ -13,7 +13,7 @@ import {
   Info,
   X,
 } from "lucide-react";
-import { stroke, type Paint, type Brush } from "./paint";
+import { stroke, type Paint, type Brush, type FillMode } from "./paint";
 import { PaintTools, type Tool } from "./paint-tools";
 import { Scene } from "./model";
 import { Dimensions, formatSize, gearSize } from "./dimensions";
@@ -154,6 +154,8 @@ function Editor({
     [index, select] = useState(0),
     [tool, setTool] = useState<Tool>("rotate"),
     [radius, setRadius] = useState(12),
+    [fillMode, setFillMode] = useState<FillMode>("relief"),
+    [angle, setAngle] = useState(6),
     [ink, setInk] = useState(""),
     [historyStack, setHistory] = useState<(Paint | undefined)[]>([]),
     [sample, paint] = useState(3);
@@ -318,9 +320,10 @@ function Editor({
     !original &&
     mesh &&
     parts.length === 1 &&
-    (tool === "erase" || (tool === "brush" && canDraw))
+    (tool === "erase" || ((tool === "brush" || tool === "fill") && canDraw))
       ? {
           radius,
+          fill: tool === "fill" ? { mode: fillMode, angle } : undefined,
           color: tool === "erase" ? colors[0] : tint(selectedInk.color),
           apply: (faces) =>
             record(
@@ -428,15 +431,19 @@ function Editor({
                 extras={extras}
                 radius={radius}
                 resize={setRadius}
+                fillMode={fillMode}
+                setFillMode={setFillMode}
+                angle={angle}
+                setAngle={setAngle}
                 canDraw={canDraw}
                 selectTool={(mode) => {
                   setTool(mode);
-                  if (mode === "brush" || mode === "erase")
+                  if (mode === "fill" || mode === "brush" || mode === "erase")
                     save({ printView: true });
                 }}
                 chooseInk={(s) => {
                   setInk(s.id);
-                  setTool("brush");
+                  if (tool !== "fill") setTool("brush");
                   save({ printView: true });
                 }}
                 chooseBase={pick}

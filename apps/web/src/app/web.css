@@ -518,7 +518,12 @@ input:user-invalid + .field-error {
 }
 
 .stage:has(.paint-panel) {
-  min-height: max(510px, 55vh);
+  min-height: max(550px, 55vh);
+}
+@media (min-width: 701px) {
+  .stage:has(.paint-panel) #axes {
+    width: 68px;
+  }
 }
 .stage:has(.paint-panel):fullscreen {
   min-height: 0;
@@ -634,6 +639,16 @@ input:user-invalid + .field-error {
   width: 34px;
   min-height: 30px;
 }
+.paint-flyout select {
+  display: block;
+  width: 100%;
+  margin-top: 6px;
+  padding: 6px;
+  color: inherit;
+  background: var(--raised, #fff);
+  border: 1px solid var(--border, #ccd0d7);
+  border-radius: 8px;
+}
 .paint-flyout input {
   display: block;
   width: 100%;
@@ -683,7 +698,7 @@ input:user-invalid + .field-error {
     min-height: 36px;
   }
   .stage:has(.paint-panel) {
-    min-height: 466px;
+    min-height: 506px;
   }
   .zoom-level {
     left: 50%;

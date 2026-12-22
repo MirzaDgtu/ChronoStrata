@@ -1,3 +1,4 @@
+import { buildRegions } from "./regions.js";
 import {
   BufferGeometry,
   Color,
@@ -90,6 +91,7 @@ export function createViewer(canvas, onZoom = (value) => {}) {
 
   const picker = facePicker(renderer, scene, camera);
   let brush, selectPart, panMode;
+  let drag, regions, preview, rawColors, savedInks;
   const axes = Array.from(document.querySelectorAll("#axes g"));
   const origin = { yaw: 0.69, elevation: 0.56, zoom: 1, x: 0, y: 0 };
   let view = { ...origin };
@@ -129,6 +131,7 @@ export function createViewer(canvas, onZoom = (value) => {}) {
     if (!frame) frame = requestAnimationFrame(draw);
   }
   function resize() {
+    clearPreview();
     picker.reset();
     width = canvas.clientWidth;
     height = canvas.clientHeight;
@@ -153,7 +156,9 @@ export function createViewer(canvas, onZoom = (value) => {}) {
   resize();
 
   function setPart(positions, parts = [], dimensions) {
+    clearPreview();
     picker.reset();
+    regions = undefined;
     if (part && positions) {
       scene.remove(part);
       part.geometry.dispose();
@@ -224,6 +229,7 @@ export function createViewer(canvas, onZoom = (value) => {}) {
   }
 
   function rotate(dx, dy) {
+    clearPreview();
     picker.reset();
     view.yaw -= dx * 0.009;
     view.elevation = Math.max(
@@ -233,6 +239,7 @@ export function createViewer(canvas, onZoom = (value) => {}) {
     invalidate();
   }
   function reset() {
+    clearPreview();
     picker.reset();
     view = { ...origin };
     onZoom(1);
@@ -240,6 +247,7 @@ export function createViewer(canvas, onZoom = (value) => {}) {
   }
   // Offsets are camera-plane world units, independent of pixel ratio.
   function shift(dx, dy) {
+    clearPreview();
     picker.reset();
     const scale = (camera.right - camera.left) / width;
     view.x = Math.max(-41, Math.min(41, view.x + dx * scale));
@@ -267,7 +275,41 @@ export function createViewer(canvas, onZoom = (value) => {}) {
   function listen(name, fn) {
     canvas.addEventListener(name, fn, { signal: controls.signal });
   }
-  let drag;
+  function showRegion(faces, ink) {
+    const attr = part.geometry.attributes.color;
+    for (const face of faces) {
+      const c = ink ?? savedInks[rawColors.charCodeAt(face)] ?? savedInks[0];
+      for (let j = 0; j < 3; j++) attr.setXYZ(face * 3 + j, c.r, c.g, c.b);
+    }
+    attr.needsUpdate = true;
+    invalidate();
+  }
+  function clearPreview() {
+    if (!preview) return;
+    showRegion(preview);
+    preview = undefined;
+  }
+  function previewFill(event, tool) {
+    const rect = canvas.getBoundingClientRect(),
+      hits = new Set();
+    picker.sample(event.clientX - rect.left, event.clientY - rect.top, 0, hits);
+    const seed = hits.values().next().value;
+    if (preview?.has(seed)) return;
+    clearPreview();
+    if (seed === undefined) return;
+    regions ??= buildRegions(part.geometry);
+    const { mode, angle } = tool.fill;
+    preview = regions(
+      seed,
+      mode === "relief" ? angle : 180,
+      mode === "color" ? rawColors : undefined,
+    );
+    showRegion(preview, new Color(tool.color).lerp(new Color(0xffffff), 0.22));
+  }
+  listen("pointerleave", () => {
+    if (!drag) clearPreview();
+  });
+
   function mark(event) {
     const rect = canvas.getBoundingClientRect();
     const x = event.clientX,
@@ -309,11 +351,22 @@ export function createViewer(canvas, onZoom = (value) => {}) {
       faces: new Set(),
       moved: false,
     };
-    if (drag.brush) mark(event);
+    if (drag.brush?.fill) previewFill(event, drag.brush);
+    else if (drag.brush) mark(event);
   });
   listen("pointermove", (event) => {
+    if (
+      !drag &&
+      brush?.fill &&
+      event.isPrimary &&
+      event.pointerType !== "touch"
+    ) {
+      previewFill(event, brush);
+      return;
+    }
     if (!drag || !canvas.hasPointerCapture(event.pointerId)) return;
-    if (drag.brush) mark(event);
+    if (drag.brush?.fill) previewFill(event, drag.brush);
+    else if (drag.brush) mark(event);
     else {
       if (
         !drag.moved &&
@@ -333,6 +386,13 @@ export function createViewer(canvas, onZoom = (value) => {}) {
   });
   listen("pointerup", (event) => {
     if (!drag || !event.isPrimary) return;
+    if (drag.brush?.fill) {
+      previewFill(event, drag.brush);
+      const faces = preview;
+      clearPreview();
+      if (faces) drag.brush.apply(faces);
+      return;
+    }
     if (!drag.move && !drag.brush && !drag.moved && selectPart) {
       const rect = canvas.getBoundingClientRect(),
         hits = new Set();
@@ -350,6 +410,7 @@ export function createViewer(canvas, onZoom = (value) => {}) {
     }
   });
   listen("lostpointercapture", () => {
+    clearPreview();
     if (drag?.brush && drag.faces.size) drag.brush.apply(drag.faces);
     drag = null;
   });
@@ -374,9 +435,20 @@ export function createViewer(canvas, onZoom = (value) => {}) {
     zoom,
     rotate,
     edit(tool, select, pan) {
+      if (
+        brush?.fill &&
+        (brush.fill.mode !== tool?.fill?.mode ||
+          brush.fill.angle !== tool?.fill?.angle ||
+          brush.color !== tool?.color)
+      )
+        clearPreview();
       panMode = pan;
       brush = tool;
       selectPart = select;
+      if (tool?.fill) {
+        canvas.style.cursor = "crosshair";
+        return;
+      }
       if (!tool) {
         canvas.style.cursor = pan ? "move" : "";
         return;
@@ -387,6 +459,7 @@ export function createViewer(canvas, onZoom = (value) => {}) {
       canvas.style.cursor = `url("data:image/svg+xml,${encodeURIComponent(ring)}") ${center} ${center},crosshair`;
     },
     paint(colors, index, faces, palette, editing) {
+      preview = undefined;
       if (Array.isArray(part.material) && part.material.length === 1) {
         const m = part.material[0],
           g = part.geometry;
@@ -398,6 +471,8 @@ export function createViewer(canvas, onZoom = (value) => {}) {
         if (enabled) {
           const raw = faces ? atob(faces) : "";
           const inks = [colors[0], ...(palette || [])].map((c) => new Color(c));
+          rawColors = raw;
+          savedInks = inks;
           if (!g.attributes.color)
             g.setAttribute(
               "color",
