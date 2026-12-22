@@ -806,3 +806,9 @@ input:user-invalid + .field-error,
 .stage:has(.model-loading) .stage-head {
   z-index: 1;
 }
+
+dialog[aria-labelledby="reduce-title"] .outlined {
+  width: 100%;
+  justify-content: center;
+  margin-top: 10px;
+}

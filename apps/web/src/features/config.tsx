@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { stroke, type Paint, type Brush, type FillMode } from "./paint";
 import { PaintTools, type Tool } from "./paint-tools";
+import { useReduction } from "./reduce-dialog";
 import { Scene } from "./model";
 import { Quantity } from "./quantity";
 import { Dimensions, formatSize, gearSize } from "./dimensions";
@@ -257,10 +258,13 @@ function Editor({
       window.removeEventListener("popstate", back);
     };
   }, []);
-  function upload(f?: File) {
-    if (!f) return;
+  const { prepare, reductionDialog } = useReduction();
+  function upload(selected?: File) {
+    if (!selected) return;
     a.run(
       async () => {
+        const f = await prepare(selected, limit);
+        if (!f) return;
         if (!/\.(stl|3mf)$/i.test(f.name) || !f.size || f.size > limit)
           throw Error(
             "Выберите один STL или 3MF до " + limit / 1048576 + " МиБ",
@@ -767,6 +771,7 @@ function Editor({
           </div>
         </section>
       </div>
+      {reductionDialog}
       <dialog
         ref={dialog}
         onCancel={(e) => {
