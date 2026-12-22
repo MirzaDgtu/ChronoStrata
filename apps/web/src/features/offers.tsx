@@ -21,9 +21,14 @@ import {
   useRead,
 } from "@/shared/ui";
 import { Access } from "./access";
-import { Scene } from "./model";
+import {
+  DetailTitle,
+  PrintScene,
+  PrintDetails,
+  QuoteDetails,
+} from "./customer-details";
 import { formatSize } from "./dimensions";
-import { tint } from "./help";
+
 import { PostalInput } from "./postal-input";
 import { postalError } from "@/shared/postal";
 export function Summary({ q }: { q: Offer }) {
@@ -32,23 +37,7 @@ export function Summary({ q }: { q: Offer }) {
     <section className="panel">
       <h2>Состав партии</h2>
       <small>Версия {q.modelVersionId}</small>
-      <Scene
-        geometry={q.geometry}
-        sizes={q.request.parts}
-        inks={q.request.parts[0]?.paint?.spools.map((id) =>
-          tint(color(id).split(" · ")[1] ?? "серый"),
-        )}
-        colors={
-          q.geometry?.parts?.map((p) =>
-            tint(
-              color(
-                q.request.parts.find((x) => x.partId === p.partId)?.spoolId ||
-                  "",
-              ).split(" · ")[1] || "серый",
-            ),
-          ) || []
-        }
-      />
+      <PrintScene q={q} />
       {q.request.parts.map((p, i) => (
         <p key={p.partId}>
           Часть {i + 1} ·{" "}
@@ -123,20 +112,24 @@ export function OfferPage({
     },
     (q) => !staff && q.state === "pending_operator",
   );
+  if (!staff && !checkout)
+    return (
+      <>
+        <DetailTitle>{"Расчёт " + short(id)}</DetailTitle>
+        {info}
+        {q && <QuoteDetails q={q} />}
+      </>
+    );
   const link = (staff ? "/operator" : "") + "/orders/";
   return (
     <>
-      <Title
-        back={
-          staff ? "/operator/quotes" : checkout ? "/quotes/" + id : "/orders"
-        }
-      >
-        {(checkout ? "Доставка " : staff ? "Проверка " : "Расчёт ") + short(id)}
+      <Title back={staff ? "/operator/quotes" : "/quotes/" + id}>
+        {(staff ? "Проверка " : "Доставка ") + short(id)}
       </Title>
       {info}
       {q && (
         <div className="workspace">
-          <Summary q={q} />
+          {staff ? <Summary q={q} /> : <PrintDetails q={q} />}
           <section className="panel">
             <h2>{status(q.state)}</h2>
             <button className="outlined" onClick={refresh}>
@@ -191,22 +184,16 @@ export function OfferPage({
               <>
                 {["offered", "accepted"].includes(q.state) &&
                 Date.parse(q.expiresAt) > Date.now() ? (
-                  checkout ? (
-                    <Checkout
-                      key={
-                        JSON.stringify(q.total) +
-                        q.expiresAt +
-                        q.state +
-                        q.reservationId
-                      }
-                      q={q}
-                      refresh={refresh}
-                    />
-                  ) : (
-                    <a className="primary" href={"/checkout/" + id}>
-                      К доставке
-                    </a>
-                  )
+                  <Checkout
+                    key={
+                      JSON.stringify(q.total) +
+                      q.expiresAt +
+                      q.state +
+                      q.reservationId
+                    }
+                    q={q}
+                    refresh={refresh}
+                  />
                 ) : null}
                 <a href={"/models/" + q.modelId}>
                   Изменить параметры или запросить пересчёт

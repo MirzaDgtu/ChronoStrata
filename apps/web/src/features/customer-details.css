@@ -1,0 +1,231 @@
+.detail-title {
+  margin-top: 24px;
+}
+.detail-title .intro {
+  margin-block: 12px 24px;
+}
+.workspace.customer-details {
+  align-items: start;
+}
+.customer-details .detail-side {
+  grid-column: 2;
+  grid-row: 1;
+}
+.customer-details .panel {
+  gap: 19px;
+}
+.customer-details .detail-access {
+  padding-block: 4px;
+}
+.detail-access:has(details[open]) {
+  padding-bottom: 22px;
+}
+.customer-details summary {
+  justify-content: space-between;
+  gap: 10px;
+}
+.customer-details details[open] > summary svg {
+  transform: rotate(180deg);
+}
+.customer-details .panel a.outlined {
+  text-decoration: none;
+}
+.customer-details .detail-heading,
+.detail-handoff {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+.customer-details .detail-heading svg,
+.detail-handoff svg,
+.customer-details strong svg {
+  flex: none;
+  color: var(--accent);
+}
+.detail-handoff {
+  align-items: flex-start;
+  padding: 14px;
+  border-radius: 12px;
+  background: var(--raised, #f2f4f6);
+}
+.detail-handoff small {
+  display: block;
+  margin-top: 5px;
+}
+.print-detail {
+  overflow: hidden;
+}
+.print-detail .stage:not(:fullscreen) canvas {
+  height: calc(100% - 48px);
+}
+.print-detail .stage:not(:fullscreen) {
+  min-height: clamp(360px, 50vh, 530px);
+}
+.print-settings {
+  padding: 24px 28px;
+}
+.customer-details dl,
+.customer-details dd,
+.order-steps {
+  margin: 0;
+  padding: 0;
+}
+.print-specs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px 28px;
+}
+.print-specs dt,
+.detail-event time {
+  font-size: 14px;
+  color: var(--muted);
+}
+.customer-details dd {
+  font-weight: 730;
+}
+.print-specs dd {
+  margin-top: 5px;
+}
+.print-color {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.print-color i {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 1px solid var(--border, #ccc);
+  flex: none;
+}
+.print-settings h3 {
+  margin-bottom: 10px;
+}
+.print-settings details,
+.customer-details .panel:not(.detail-access) > details {
+  border-top: 1px solid var(--line);
+}
+.print-settings:has(details:not([open])) {
+  padding-bottom: 4px;
+}
+.detail-costs {
+  display: grid;
+  gap: 10px;
+}
+.detail-costs > div,
+.detail-event {
+  display: flex;
+  justify-content: space-between;
+  gap: 4px 12px;
+  flex-wrap: wrap;
+}
+.detail-event {
+  padding-block: 6px;
+}
+.detail-costs dt {
+  color: var(--muted);
+}
+.detail-costs .detail-total {
+  border-top: 1px solid var(--line);
+  padding-top: 13px;
+  font-size: 21px;
+  font-weight: 770;
+  letter-spacing: -0.03em;
+}
+.detail-total dt {
+  color: inherit;
+}
+.detail-costs dd {
+  white-space: nowrap;
+}
+.customer-details details .detail-costs {
+  margin-bottom: 14px;
+}
+.customer-details details .detail-total {
+  font-size: 16px;
+}
+.order-steps {
+  list-style: none;
+}
+.order-steps li {
+  display: flex;
+  position: relative;
+  align-items: center;
+  gap: 13px;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 600;
+}
+.order-steps li + li {
+  margin-top: 14px;
+}
+.order-steps li + li::before {
+  content: "";
+  position: absolute;
+  left: 10px;
+  bottom: 100%;
+  height: 14px;
+  width: 2px;
+  background: var(--line);
+}
+.order-steps li span {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border: 2px solid var(--border, #ccd0d7);
+  border-radius: 50%;
+}
+.order-steps .finished span {
+  background: var(--raised, #edf0f4);
+  border: 0;
+}
+.order-steps .finished svg {
+  width: 15px;
+  height: 15px;
+  stroke-width: 3;
+}
+.order-steps [aria-current] {
+  color: inherit;
+  font-weight: 800;
+}
+.order-steps [aria-current] span {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #191209;
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 15%, transparent);
+}
+.order-steps [aria-current]:not(.finished) span::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  background: #1a100b;
+  border-radius: 50%;
+}
+@media (max-width: 900px) {
+  .customer-details .detail-side {
+    grid-column: 1;
+  }
+  .print-detail .stage:not(:fullscreen) {
+    min-height: clamp(280px, 78vw, 450px);
+  }
+  .print-settings {
+    padding: 20px;
+  }
+}
+@media (max-width: 480px) {
+  .print-specs {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 15px;
+  }
+  .print-specs div:last-child {
+    grid-column: 1/-1;
+  }
+  .print-settings {
+    padding: 17px;
+  }
+  .customer-details .panel {
+    gap: 16px;
+  }
+}

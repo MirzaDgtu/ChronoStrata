@@ -1,7 +1,14 @@
 "use client";
+import { ChevronDown } from "lucide-react";
 import { get, post } from "@/shared/api";
-import { status, date, short, money, support } from "@/shared/core";
+import { status, date, short, money, support, type Order } from "@/shared/core";
 import { Action, Field, reason, val, Title, useRead } from "@/shared/ui";
+import {
+  DetailTitle,
+  Delivery,
+  OrderProgress,
+  PrintDetails,
+} from "./customer-details";
 import { Summary } from "./offers";
 import { Payment } from "./payment";
 import { Jobs, Production, Quality } from "./production";
@@ -37,9 +44,39 @@ export function Details({
       !["cancelled", "completed", "manual_review"].includes(o.state) &&
       (mode !== "payment" || o.paymentState === "pending"),
   );
+  if (mode === "guest")
+    return (
+      <>
+        <DetailTitle>{"Заказ " + short(id)}</DetailTitle>
+        {info}
+        {o && (
+          <div className="workspace customer-details">
+            <div className="stack detail-side">
+              <OrderProgress o={o} />
+            </div>
+            <div className="stack">
+              <Composition id={o.quoteVersionId} staff={false} />
+              <Delivery o={o} />
+              {["awaiting_payment", "queued"].includes(o.state) ? (
+                <section className="panel detail-access">
+                  <Cancel o={o} staff={false} refresh={refresh} />
+                </section>
+              ) : (
+                !["completed", "cancelled"].includes(o.state) && (
+                  <p className="muted">
+                    Самостоятельная отмена недоступна.{" "}
+                    {process.env.NEXT_PUBLIC_SUPPORT}
+                  </p>
+                )
+              )}
+            </div>
+          </div>
+        )}
+      </>
+    );
   return (
     <>
-      <Title back={["staff", "guest"].includes(mode) ? root : path}>
+      <Title back={mode === "staff" ? root : path}>
         {titles[mode] + " " + short(id)}
       </Title>
       {info}
@@ -71,13 +108,6 @@ export function Details({
                 <button className="outlined" onClick={refresh}>
                   Обновить
                 </button>
-                {mode === "guest" &&
-                  o.paymentState === "pending" &&
-                  o.state === "awaiting_payment" && (
-                    <a className="primary" href={path + "/payment"}>
-                      Оплатить
-                    </a>
-                  )}
                 <p>
                   {o.recipient} · {o.deliveryAddress} · {o.email}
                 </p>
@@ -147,33 +177,7 @@ export function Details({
                   </p>
                 ))}
                 {["awaiting_payment", "queued"].includes(o.state) ? (
-                  <details>
-                    <summary>Отмена заказа</summary>
-                    <Action
-                      label="Отменить заказ"
-                      danger={
-                        "Отменить " +
-                        id +
-                        " и освободить резерв? При оплате возвращается остаток до " +
-                        money(
-                          o.total.grandTotal - (o.refunded || 0),
-                          o.total.currency,
-                        )
-                      }
-                      refresh={refresh}
-                      submit={(f) =>
-                        post(
-                          staff
-                            ? "/operator/orders/{id}/cancel"
-                            : "/orders/{id}/cancel",
-                          { reason: val(f, "reason") },
-                          id,
-                        )
-                      }
-                    >
-                      {reason}
-                    </Action>
-                  </details>
+                  <Cancel o={o} staff={staff} refresh={refresh} />
                 ) : (
                   <p>Самостоятельная отмена недоступна. {support}</p>
                 )}
@@ -190,5 +194,49 @@ function Composition({ id, staff }: { id: string; staff: boolean }) {
   const { data, info } = useRead(() =>
     get(staff ? "/operator/quotes/{id}" : "/quote-versions/{id}", id),
   );
-  return data ? <Summary q={data} /> : info;
+  return data ? (
+    staff ? (
+      <Summary q={data} />
+    ) : (
+      <PrintDetails q={data} order />
+    )
+  ) : (
+    info
+  );
+}
+
+function Cancel({
+  o,
+  staff,
+  refresh,
+}: {
+  o: Order;
+  staff: boolean;
+  refresh: () => void;
+}) {
+  const id = o.id;
+  return (
+    <details>
+      <summary>Отмена заказа{!staff && <ChevronDown />}</summary>
+      <Action
+        label="Отменить заказ"
+        danger={
+          "Отменить " +
+          (staff ? id : short(id)) +
+          " и освободить резерв? При оплате возвращается остаток до " +
+          money(o.total.grandTotal - (o.refunded || 0), o.total.currency)
+        }
+        refresh={refresh}
+        submit={(f) =>
+          post(
+            staff ? "/operator/orders/{id}/cancel" : "/orders/{id}/cancel",
+            { reason: val(f, "reason") },
+            id,
+          )
+        }
+      >
+        {reason}
+      </Action>
+    </details>
+  );
 }
