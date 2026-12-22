@@ -14,7 +14,8 @@ import {
   X,
 } from "lucide-react";
 import { Scene } from "./model";
-import { Help, palette, labels, tint, type Spool } from "./help";
+import { Dimensions, formatSize, gearSize } from "./dimensions";
+import { Help, colorsFor, palette, labels, tint, type Spool } from "./help";
 import { get, post, guest } from "@/shared/api";
 import { limit, status, valid, type S, type Part } from "@/shared/core";
 import { Title, useAction, useRead, go } from "@/shared/ui";
@@ -52,7 +53,26 @@ export default function Config({ id }: { id?: string }) {
               <span>2</span>Параметры
             </li>
             <li>
-              <span>3</span>Заявка
+              <button
+                onClick={() => {
+                  const next = document.getElementById(
+                    "request",
+                  ) as HTMLButtonElement | null;
+                  if (!next?.disabled) next?.click();
+                  else {
+                    const target = id
+                      ? document.querySelector(
+                          "#confirm:enabled:not(:checked)",
+                        ) || document.getElementById("request-hint")
+                      : document.getElementById("pick");
+                    target?.scrollIntoView({ block: "center" });
+                    if (target instanceof HTMLElement)
+                      target.focus({ preventScroll: true });
+                  }
+                }}
+              >
+                <span>3</span>Заявка
+              </button>
             </li>
           </ol>
         }
@@ -87,7 +107,16 @@ export default function Config({ id }: { id?: string }) {
     </>
   );
 }
-type Draft = { parts: Part[]; comment: string; excluded: string[] };
+export const defaultLayer = "На усмотрение мастера";
+type Draft = {
+  confirmed?: boolean;
+  layer?: string;
+  preferred?: string;
+  copies?: number;
+  parts: Part[];
+  comment: string;
+  excluded: string[];
+};
 export function readDraft(version: string): Draft {
   try {
     return (
@@ -116,7 +145,6 @@ function Editor({
     file = useRef<HTMLInputElement>(null),
     dialog = useRef<HTMLDialogElement>(null);
   const [help, show] = useState(""),
-    [sampleConfirmed, confirmSample] = useState(false),
     [previewRetry, retryPreview] = useState(0),
     [visible, see] = useState(false),
     [index, select] = useState(0),
@@ -129,17 +157,22 @@ function Editor({
     } catch {}
   const parts = m
     ? m.geometry?.parts || []
-    : [{ partId: "demo", sizeMm: [84, 84, 32], color: "" }];
+    : [{ partId: "demo", sizeMm: gearSize, color: "" }];
   const current = parts[index],
     partId = current?.partId;
+  const preferred =
+    spools.find((s) => s.material === "PLA" && s.color === "Оранжевый") ??
+    spools.find((s) => s.material === "PLA") ??
+    spools[0];
   const rows = parts.map((p) => {
     const saved = draft.parts.find((t) => t.partId === p.partId);
-    return saved?.spoolId
+    return saved?.spoolId && (m || spools.some((s) => s.id === saved.spoolId))
       ? saved
       : {
           partId: p.partId,
-          quantity: saved?.quantity ?? 1,
-          spoolId: m ? spools[0]?.id || "" : "",
+          sizeMm: saved?.sizeMm,
+          quantity: saved?.quantity ?? draft.copies ?? 1,
+          spoolId: draft.preferred || preferred?.id || "",
         };
   });
   const active = rows[index],
@@ -150,12 +183,13 @@ function Editor({
   function save(patch: Partial<Draft>) {
     const next = { ...draft, ...patch };
     update(next);
-    if (m)
-      try {
-        sessionStorage.setItem(m.versionId, JSON.stringify(next));
-      } catch {
-        alert("Для перехода к анкете разрешите хранение черновика во вкладке.");
-      }
+    try {
+      sessionStorage.setItem(m?.versionId || "demo", JSON.stringify(next));
+    } catch {
+      alert("Для перехода к анкете разрешите хранение черновика во вкладке.");
+      return false;
+    }
+    return true;
   }
   function pick(s: Spool) {
     save({
@@ -212,6 +246,18 @@ function Editor({
         : await post("/models", bytes);
       try {
         sessionStorage.setItem("file" + result.versionId, f.name);
+        if (!m)
+          sessionStorage.setItem(
+            result.versionId,
+            JSON.stringify({
+              parts: [],
+              excluded: [],
+              comment: draft.comment,
+              preferred: chosen?.id,
+              copies: quantity,
+              layer: draft.layer,
+            } satisfies Draft),
+          );
       } catch {}
       go("/models/" + result.id);
     });
@@ -219,7 +265,19 @@ function Editor({
   const colors = rows.map((r) =>
     tint(spools.find((s) => s.id === r.spoolId)?.color || "#ff621e"),
   );
-  const example = !m && !chosen;
+  const example = !m && !spools.length;
+  const missing = filtered.some((p) => !spools.some((s) => s.id === p.spoolId));
+  const hint = !m
+    ? "В заявке будет шестерня из примера. Для другой детали загрузите свою модель."
+    : m.state === "rejected"
+      ? "Загрузите исправленный файл."
+      : !ready
+        ? m.state === "awaiting_confirmation"
+          ? "Проверьте габариты и отметьте «Размеры верны» под моделью."
+          : "Дождитесь проверки модели."
+        : !valid(filtered) || missing
+          ? "Проверьте состав партии, материал и количество для каждой части."
+          : "На следующем шаге заполните заявку. Стоимость и срок подтвердит мастер.";
   return (
     <>
       <div
@@ -237,6 +295,7 @@ function Editor({
             key={previewRetry}
             demo={!m}
             geometry={m?.geometry}
+            sizes={rows}
             colors={example ? [palette[sample]] : colors}
             index={index}
             visible={see}
@@ -274,25 +333,46 @@ function Editor({
           <div className="dimensions">
             <div>
               <Ruler />
-              Габариты<span id="size">{current?.sizeMm.join(" × ")} мм</span>
+              Габариты
+              {current && (
+                <Dimensions
+                  key={partId}
+                  original={current.sizeMm}
+                  size={active.sizeMm ?? current.sizeMm}
+                  disabled={a.busy}
+                  change={(sizeMm) =>
+                    save({
+                      parts: rows.map((r, i) =>
+                        i === index ? { ...r, sizeMm } : r,
+                      ),
+                      confirmed: false,
+                    })
+                  }
+                />
+              )}
             </div>
             <label>
               <input
                 id="confirm"
                 type="checkbox"
-                checked={m ? ready : sampleConfirmed}
+                checked={
+                  m ? ready && draft.confirmed !== false : !!draft.confirmed
+                }
                 disabled={
                   a.busy ||
                   !visible ||
-                  (!!m && m.state !== "awaiting_confirmation")
+                  (!!m &&
+                    m.state !== "awaiting_confirmation" &&
+                    !(ready && draft.confirmed === false))
                 }
                 onChange={(event) => {
-                  if (!m) {
-                    confirmSample(event.target.checked);
+                  if (!m || ready) {
+                    save({ confirmed: event.target.checked });
                     return;
                   }
                   void a.run(async () => {
                     await post("/model-versions/{id}/confirm", {}, m.versionId);
+                    save({ confirmed: true });
                     refresh();
                   }, refresh);
                 }}
@@ -300,15 +380,13 @@ function Editor({
               Размеры верны
             </label>
           </div>
-          {!m && sampleConfirmed && (
-            <p role="status" className="sample-note">
-              Отметка относится к примеру. После загрузки своей модели проверьте
-              её размеры отдельно.
-            </p>
-          )}
           {m && (
             <div className="panel">
-              <h3>{status(m.state)}</h3>
+              <h3>
+                {ready && draft.confirmed === false
+                  ? "Проверьте новые размеры"
+                  : status(m.state)}
+              </h3>
               {m.state === "awaiting_confirmation" && !visible && (
                 <p>
                   Подтверждение станет доступно после загрузки превью. Если
@@ -340,15 +418,12 @@ function Editor({
                     aria-pressed={i === index}
                     onClick={() => select(i)}
                   >
-                    Часть {i + 1} · {p.sizeMm.join(" × ")} мм
+                    Часть {i + 1} · {formatSize(rows[i].sizeMm ?? p.sizeMm)} мм
                   </button>
                   {p.color || "Без цвета"} →{" "}
                   {spools.find((s) => s.id === rows[i].spoolId)?.color ||
                     "Нет катушки"}{" "}
                   × {rows[i].quantity}
-                  {rows[i].spoolId && (
-                    <small>Катушка {rows[i].spoolId.slice(0, 8)}</small>
-                  )}
                   <label>
                     <input
                       type="checkbox"
@@ -388,9 +463,7 @@ function Editor({
               <span>
                 <b>{chosen?.material || (m ? "Выберите катушку" : "PLA")}</b>
                 <small>
-                  {chosen
-                    ? "Катушка " + chosen.id.slice(0, 8)
-                    : "Образец для просмотра"}
+                  {chosen ? "Изменить пластик и цвет" : "Образец для просмотра"}
                 </small>
               </span>
               <Info />
@@ -410,8 +483,10 @@ function Editor({
                     material: "PLA",
                     color,
                   }))
-                : spools.filter(
-                    (s) => !chosen || s.material === chosen.material,
+                : colorsFor(
+                    spools,
+                    chosen?.material || preferred?.material || "",
+                    chosen,
                   )
               ).map((s, i) => (
                 <input
@@ -422,10 +497,12 @@ function Editor({
                   style={
                     {
                       "--color": tint(s.color),
-                      "--ring": tint(s.color),
+                      "--ring":
+                        tint(s.color) === palette[0] ? "#777" : tint(s.color),
+                      "--mark": tint(s.color) === palette[0] ? "#222" : "white",
                     } as CSSProperties
                   }
-                  title={example ? labels[i] : s.color + " " + s.id}
+                  title={example ? labels[i] : s.color}
                   aria-label={example ? labels[i] : s.color}
                   checked={example ? sample === i : chosen?.id === s.id}
                   onChange={() => (example ? paint(i) : pick(s))}
@@ -433,6 +510,24 @@ function Editor({
               ))}
             </div>
           </div>
+          <label>
+            Толщина слоя
+            <select
+              value={draft.layer ?? defaultLayer}
+              onChange={(e) => save({ layer: e.target.value })}
+            >
+              {[
+                defaultLayer,
+                "0,12 мм",
+                "0,16 мм",
+                "0,20 мм",
+                "0,24 мм",
+                "0,28 мм",
+              ].map((layer) => (
+                <option key={layer}>{layer}</option>
+              ))}
+            </select>
+          </label>
           <div className="quantity">
             <label htmlFor="copies">Количество</label>
             <div className="stepper">
@@ -474,9 +569,7 @@ function Editor({
               onChange={(e) => save({ comment: e.target.value })}
             />
           </details>
-          {m && current && !chosen && (
-            <div>Нет подходящей катушки. {catalog}</div>
-          )}
+          {current && !chosen && <div>Нет подходящей катушки. {catalog}</div>}
           {m && current && !filtered.length && (
             <p role="alert">Включите хотя бы одну часть в партию.</p>
           )}
@@ -488,29 +581,32 @@ function Editor({
             {a.feedback}
             <button
               className="primary"
+              id="request"
+              aria-describedby="request-hint"
               disabled={
                 a.busy ||
-                (!!m &&
-                  (!ready ||
-                    !valid(filtered) ||
-                    filtered.some(
-                      (p) => !spools.find((s) => s.id === p.spoolId),
-                    )))
+                (!!m && (!ready || !valid(filtered) || missing)) ||
+                !Number.isInteger(quantity) ||
+                quantity < 1 ||
+                quantity > 100
               }
               onClick={() => {
-                if (!m) return file.current?.click();
-                save({ parts: rows });
-                go("/models/" + m.id + "/request");
+                if (
+                  !save({
+                    parts: m
+                      ? rows
+                      : [{ ...active, sizeMm: active.sizeMm ?? gearSize }],
+                  })
+                )
+                  return;
+                go(m ? "/models/" + m.id + "/request" : "/request");
               }}
             >
-              {m ? "Запросить расчёт" : "Загрузить свою модель"}
+              Запросить расчёт
               <ArrowRight />
             </button>
-            <p>
-              {a.busy
-                ? "Передача и проверка ответа…"
-                : "Стоимость и срок подтвердит мастер"}{" "}
-              · STL / 3MF до {limit / 1048576} МиБ
+            <p tabIndex={-1} id="request-hint">
+              {a.busy ? "Передача и проверка ответа…" : hint}
             </p>
           </div>
         </section>
@@ -530,7 +626,13 @@ function Editor({
           <X />
         </button>
         <h2>{help === "/materials" ? "Материалы" : "Как это работает"}</h2>
-        <Help url={help} spools={spools} choose={pick} />
+        <Help
+          key={help}
+          selected={chosen}
+          url={help}
+          spools={spools}
+          choose={pick}
+        />
       </dialog>
     </>
   );

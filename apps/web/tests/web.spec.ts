@@ -7,6 +7,15 @@ async function respectLimit(p: Page) {
     await route.continue();
   });
 }
+const recipient = {
+  ФИО: "Иванов Иван Иванович",
+  Телефон: "+7 900 123-45-67",
+  Улица: "Садовая",
+  Дом: "12, корп. 2",
+  Квартира: "15",
+};
+const consent = (p: Page) =>
+  p.getByLabel("Согласен на обработку персональных данных");
 const file = Buffer.from(`solid fixture
 facet normal 0 0 1
 outer loop
@@ -51,6 +60,124 @@ async function sizes(p: Page, name: string) {
     }
   }
 }
+test("material, unique colors and layer follow the uploaded model", async ({
+  page: p,
+}) => {
+  await respectLimit(p);
+  const spools = [
+    ["PLA", "Синий"],
+    ["PLA", "Синий"],
+    ["PETG", "Синий"],
+    ["PETG", "Белый"],
+  ].map(([material, color]) => ({ id: crypto.randomUUID(), material, color }));
+  await p.route("**/api/v1/catalog", (route) =>
+    route.fulfill({ json: { spools } }),
+  );
+  await p.goto("/");
+  await expect(p.locator("#swatches input")).toHaveCount(1);
+  await p.locator(".material").click();
+  const dialog = p.getByRole("dialog");
+  await expect(dialog.getByRole("button", { name: "Синий" })).toHaveCount(1);
+  await dialog.getByLabel("Тип пластика").selectOption("PETG");
+  await dialog.getByRole("button", { name: "Белый" }).click();
+  await expect(dialog).not.toBeVisible();
+  await p.getByLabel("Толщина слоя").selectOption("0,16 мм");
+  await p.setViewportSize({ width: 390, height: 844 });
+  const request = p.getByRole("button", { name: "Запросить расчёт" });
+  await p.evaluate(() => window.scrollTo(0, 0));
+  await expect(request).toBeInViewport({ ratio: 1, timeout: 3000 });
+  await expect(request).toBeEnabled();
+  const chooser = p.waitForEvent("filechooser");
+  await p.locator("#pick").click();
+  await (
+    await chooser
+  ).setFiles({
+    name: "part.stl",
+    mimeType: "application/octet-stream",
+    buffer: file,
+  });
+  await p.waitForURL("**/models/*");
+  await expect(
+    p.getByRole("button", { name: "Запросить расчёт" }),
+  ).toBeDisabled();
+  await p.locator("#confirm").click();
+  await expect(p.getByText("Размеры подтверждены")).toBeVisible();
+  await expect(p.getByLabel("Белый", { exact: true })).toBeChecked();
+  await click(p, "Изменить габариты");
+  await p.getByLabel("X, мм").fill("90");
+  await expect(p.getByLabel("Z, мм")).toHaveValue("20");
+  await click(p, "Применить");
+  await expect(p.locator("#confirm")).not.toBeChecked();
+  await p.locator("#confirm").check();
+  await request.click();
+  await expect(p).toHaveURL(/\/models\/[^/]+\/request$/);
+  await expect(p.getByText(/90 × 90 × 20 мм/)).toBeVisible();
+  const material = p.getByRole("combobox", { name: "Материал" });
+  await expect(material).toHaveValue("PETG");
+  await expect(p.getByRole("button", { name: "Белый" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await material.selectOption("PLA");
+  await expect(p.getByRole("button", { name: "Белый" })).toHaveCount(0);
+  await material.selectOption("PETG");
+  await click(p, "Белый");
+  await fill(p, {
+    email: "test@example.test",
+    ...recipient,
+    Телефон: "123",
+    Город: "Москва",
+    Индекс: "999999",
+  });
+  const submit = p.getByRole("button", { name: "Отправить заявку" });
+  await expect(submit).toBeDisabled();
+  await consent(p).check();
+  await expect(submit).toBeEnabled();
+  await click(p, "Отправить заявку");
+  await expect(p.getByText(/Индекс не найден/)).toBeVisible();
+  await expect(p.getByText(/Введите [ +]*7/)).toBeVisible();
+  await fill(p, { Телефон: "+7 900 123-45-67", Индекс: "101000" });
+  await expect(p.getByText(/Индекс найден · Москва/)).toBeVisible();
+  await consent(p).uncheck();
+  await expect(submit).toBeDisabled();
+  await expect(p.locator("input[type=date]")).toHaveValue(
+    await p.evaluate(() => {
+      const d = new Date();
+      d.setDate(d.getDate() + 7);
+      return new Intl.DateTimeFormat("sv-SE").format(d);
+    }),
+  );
+  await p.locator("input[type=date]").fill("2099-01-13");
+  await expect(p.locator("canvas")).toHaveCount(0);
+  const requestUrl = p.url();
+  await click(p, "Просмотр");
+  const preview = p.getByRole("dialog", { name: "Предпросмотр заявки" });
+  await expect(preview.locator("canvas[data-ready=true]")).toBeVisible();
+  await expect(p).toHaveURL(requestUrl);
+  for (const text of [
+    "PETG · Белый",
+    "90 × 90 × 20 мм",
+    "Иванов Иван Иванович",
+    "Садовая",
+    "13.01.2099",
+  ])
+    await expect(preview).toContainText(text);
+  await p.keyboard.press("Escape");
+  await expect(preview).not.toBeVisible();
+  await expect(p.getByRole("button", { name: "Просмотр" })).toBeFocused();
+  await expect(p).toHaveURL(requestUrl);
+  await click(p, "Синий");
+  await consent(p).check();
+  await p.reload();
+  await expect(consent(p)).not.toBeChecked();
+  await expect(submit).toBeDisabled();
+  await expect(p.locator("input[type=date]")).toHaveValue("2099-01-13");
+  await expect(p.getByRole("button", { name: "Синий" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(p.getByText(/Толщина слоя.*0,16 мм/)).toBeVisible();
+});
 test("file and replacement", async ({ page: p }) => {
   await respectLimit(p);
   p.on("pageerror", (e) => console.error(e.message));
@@ -64,8 +191,8 @@ test("file and replacement", async ({ page: p }) => {
   await sizesConfirmed.check();
   await expect(sizesConfirmed).toBeChecked();
   await expect(
-    p.getByRole("button", { name: "Загрузить свою модель" }),
-  ).toBeVisible();
+    p.getByRole("button", { name: "Запросить расчёт" }),
+  ).toBeEnabled();
   await sizes(p, "home");
   await p.locator("input[type=file]").evaluate((input: HTMLInputElement) => {
     const dt = new DataTransfer();
@@ -193,19 +320,22 @@ test("pilot", async ({ page: p, browser }) => {
   await p.goto("/");
   await upload(p);
   await p.waitForURL("**/models/*", { timeout: 85000 });
+  await click(p, "Изменить габариты");
+  await p.getByLabel("Сохранять пропорции").uncheck();
+  await p.getByLabel("Z, мм").fill("12");
+  await click(p, "Применить");
   await p.locator("#confirm").click();
   await expect(p.getByText("Размеры подтверждены")).toBeVisible();
   await sizes(p, "model");
   await p.locator("#copies").fill("6");
   await click(p, "Запросить расчёт");
   await fill(p, {
-    Назначение: "Корпус",
-    Условия: "В комнате",
-    Направление: "Москва",
-    Материал: "PLA",
+    ...recipient,
+    Город: "Москва",
+    Индекс: "101000",
     email: "test@example.test",
   });
-  await click(p, "Проверить ответы");
+  await consent(p).check();
   await sizes(p, "request");
   await click(p, "Отправить заявку");
   await expect(
@@ -229,7 +359,14 @@ test("pilot", async ({ page: p, browser }) => {
   await expect(p.getByText("К доставке")).toBeVisible();
   await sizes(p, "offer");
   await p.getByText("К доставке").click();
-  await fill(p, { recipient: "Тест", deliveryAddress: "Улица 1" });
+  await expect(p.locator('[name="Индекс"]')).toHaveValue("101000");
+  for (const [name, value] of Object.entries({
+    recipient: recipient.ФИО,
+    street: recipient.Улица,
+    house: recipient.Дом,
+    flat: recipient.Квартира,
+  }))
+    await expect(p.locator('[name="' + name + '"]')).toHaveValue(value);
   await p.locator("input[type=checkbox]").check();
   await sizes(p, "checkout");
   await p.getByRole("button", { name: "Оформить заказ" }).dblclick();
@@ -259,6 +396,21 @@ test("pilot", async ({ page: p, browser }) => {
     [0, 1, 0],
   ]) {
     await op.goto(jobs[idx]);
+    if (bad) {
+      const url = await op
+        .getByText("Скачать согласованный STL")
+        .getAttribute("href");
+      const response = await op.request.get(url!);
+      expect(response.ok()).toBeTruthy();
+      const stl = await response.body();
+      expect(stl.readUInt32LE(80)).toBe(1);
+      for (const [axis, mm] of [45, 45, 12].entries()) {
+        const values = [0, 1, 2].map((v) =>
+          stl.readFloatLE(96 + v * 12 + axis * 4),
+        );
+        expect(Math.max(...values) - Math.min(...values)).toBe(mm);
+      }
+    }
     if (bad || idx) {
       await op.locator("input[type=checkbox]").check();
       await click(op, "Назначить стол");
@@ -321,6 +473,67 @@ test("pilot", async ({ page: p, browser }) => {
   await other.close();
 });
 
+test("example opens the request and uses edited dimensions", async ({
+  page: p,
+}) => {
+  await respectLimit(p);
+  await p.goto("/");
+  await expect(p.locator("canvas[data-ready=true]")).toBeVisible();
+  let chooser = false;
+  p.on("filechooser", () => {
+    chooser = true;
+  });
+  await click(p, "Изменить габариты");
+  await p.getByLabel("X, мм").fill("0");
+  await expect(p.getByRole("button", { name: "Применить" })).toBeDisabled();
+  await click(p, "Вернуть исходные размеры");
+  await p.getByLabel("X, мм").fill("42");
+  await expect(p.getByLabel("Y, мм")).toHaveValue("42");
+  await expect(p.getByLabel("Z, мм")).toHaveValue("16");
+  await p.getByLabel("Сохранять пропорции").uncheck();
+  await p.getByLabel("Z, мм").fill("12");
+  await click(p, "Применить");
+  await expect(p.locator("#size")).toHaveText("42 × 42 × 12 мм");
+  await click(p, "Запросить расчёт");
+  await expect(
+    p.getByRole("heading", { name: "Заявка на расчёт" }),
+  ).toBeVisible();
+  expect(chooser).toBe(false);
+  await expect(p.getByText(/42 × 42 × 12 мм/)).toBeVisible();
+  const requestUrl = p.url();
+  const preview = p.getByRole("dialog", { name: "Предпросмотр заявки" });
+  await p.locator('[name="ФИО"]').fill(recipient.ФИО);
+  await click(p, "Просмотр");
+  await expect(preview).toContainText(recipient.ФИО);
+  await expect(p).toHaveURL(requestUrl);
+  await p.goBack();
+  await expect(preview).not.toBeVisible();
+  await expect(p).toHaveURL(requestUrl);
+  await expect(p.locator('[name="ФИО"]')).toHaveValue(recipient.ФИО);
+  await p.goForward();
+  await expect(preview).toBeVisible();
+  await click(p, "Вернуться к заявке");
+  await expect(preview).not.toBeVisible();
+  await expect(p).toHaveURL(requestUrl);
+  await p.getByRole("link", { name: "Изменить размеры и количество" }).click();
+  await expect(p.locator("#size")).toHaveText("42 × 42 × 12 мм");
+  if (!process.env.ADMIN_PASSWORD) return;
+  await expect(p.locator("#swatches input:checked")).toHaveCount(1);
+  await click(p, "Запросить расчёт");
+  await fill(p, {
+    ...recipient,
+    Город: "Москва",
+    Индекс: "101000",
+    email: "gear@example.test",
+  });
+  await p.getByLabel("Подтверждаю габариты печати").check();
+  await consent(p).check();
+  await click(p, "Отправить заявку");
+  await expect(
+    p.getByText("На проверке в мастерской", { exact: true }),
+  ).toBeVisible();
+  await expect(p.getByText(/42 × 42 × 12 мм/)).toBeVisible();
+});
 test("two meshes and rejection", async ({ browser, page: p }) => {
   test.skip(!process.env.ADMIN_PASSWORD, "Requires isolated test service");
   const op = await browser.newPage();
@@ -340,20 +553,29 @@ test("two meshes and rejection", async ({ browser, page: p }) => {
   await p.getByRole("button", { name: /Часть 2/ }).click();
   await p.getByLabel("Синий", { exact: true }).first().check();
   await p.locator("#copies").fill("2");
+  await p.getByLabel("Толщина слоя").selectOption("0,12 мм");
   await click(p, "Запросить расчёт");
+  const first = p.getByRole("group", { name: "Цвет детали 1" });
+  const second = p.getByRole("group", { name: "Цвет детали 2" });
+  await second.getByRole("button", { name: "Оранжевый" }).click();
+  await second.getByRole("button", { name: "Синий" }).click();
+  await expect(
+    first.getByRole("button", { name: "Оранжевый" }),
+  ).toHaveAttribute("aria-pressed", "true");
   await fill(p, {
-    Назначение: "Пример",
-    Условия: "В комнате",
-    Направление: "Москва",
-    Материал: "PLA",
+    ...recipient,
+    Город: "Москва",
+    Индекс: "101000",
     email: "test@example.test",
   });
-  await click(p, "Проверить ответы");
+  await consent(p).check();
   await click(p, "Отправить заявку");
+  await expect(p.getByText(/Толщина слоя: 0,12 мм/)).toBeVisible();
   await expect(
     p.getByText("На проверке в мастерской", { exact: true }),
   ).toBeVisible();
   await op.goto("/operator" + new URL(p.url()).pathname);
+  await expect(op.getByText(/Толщина слоя: 0,12 мм/)).toBeVisible();
   await expect(op.getByText(/1 шт. · PLA · Оранжевый/)).toBeVisible();
   await expect(op.getByText(/2 шт. · PLA · Синий/)).toBeVisible();
   await op
@@ -375,7 +597,7 @@ test("navigation and registries", async ({ page: p }) => {
   await p.locator("#copies").fill("3");
   const help = p.getByRole("link", { name: "Как это работает" });
   await help.click();
-  await expect(p.locator("dialog")).toBeVisible();
+  await expect(p.getByRole("dialog")).toBeVisible();
   await p.keyboard.press("Escape");
   await expect(help).toBeFocused();
   await expect(p.locator("#copies")).toHaveValue("3");
@@ -502,13 +724,12 @@ test("replacement, lost checkout response and deferred payment", async ({
   await p.locator("#confirm").click();
   await click(p, "Запросить расчёт");
   await fill(p, {
-    Назначение: "Проверка",
-    Условия: "Внутри",
-    Направление: "Москва",
-    Материал: "PLA",
+    ...recipient,
+    Город: "Москва",
+    Индекс: "101000",
     email: "retry@example.test",
   });
-  await click(p, "Проверить ответы");
+  await consent(p).check();
   await click(p, "Отправить заявку");
   await expect(
     p.getByText("На проверке в мастерской", { exact: true }),
@@ -530,7 +751,7 @@ test("replacement, lost checkout response and deferred payment", async ({
   await expect(p.getByText("К доставке")).toHaveCount(0);
   await p.getByText("Открыть новые условия").click();
   await p.getByText("К доставке").click();
-  await fill(p, { recipient: "Тест", deliveryAddress: "Улица 2" });
+  await fill(p, { house: "2" });
   await p.locator("input[type=checkbox]").check();
   await p.route(
     "**/api/v1/checkout",

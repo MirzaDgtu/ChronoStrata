@@ -146,20 +146,49 @@ export function createViewer(canvas) {
   observer.observe(canvas);
   resize();
 
-  function setPart(positions, parts = []) {
-    if (part) {
+  function setPart(positions, parts = [], dimensions) {
+    if (part && positions) {
       scene.remove(part);
-      part.traverse((obj) => obj.geometry?.dispose());
+      part.geometry.dispose();
+      if (Array.isArray(part.material))
+        part.material.forEach((m) => m.dispose());
       material.dispose();
+      part = undefined;
     }
-    material = filament(!positions);
-    material.color.copy(color);
+    if (!part) {
+      material = filament(!positions);
+      material.color.copy(color);
+    }
     if (positions) {
       const geometry = new BufferGeometry();
       geometry.setAttribute(
         "position",
         new Float32BufferAttribute(positions, 3),
       );
+      const points = geometry.attributes.position;
+      parts.forEach(({ start, count, sizeMm }, i) => {
+        const target = dimensions?.[i];
+        if (!target || target === sizeMm) return;
+        for (let axis = 0; axis < 3; axis++) {
+          let min = Infinity,
+            max = -Infinity;
+          for (let j = start; j < start + count; j++) {
+            const value = points.getComponent(j, axis);
+            min = Math.min(min, value);
+            max = Math.max(max, value);
+          }
+          const center = (min + max) / 2;
+          for (let j = start; j < start + count; j++) {
+            points.setComponent(
+              j,
+              axis,
+              center +
+                ((points.getComponent(j, axis) - center) * target[axis]) /
+                  sizeMm[axis],
+            );
+          }
+        }
+      });
       geometry.center();
       geometry.computeVertexNormals();
       geometry.computeBoundingSphere();
@@ -172,14 +201,19 @@ export function createViewer(canvas) {
       }
       part.scale.setScalar(41 / geometry.boundingSphere.radius);
     } else {
-      part = exampleGear(material);
+      part ??= exampleGear(material);
+      if (dimensions) {
+        const [x, y, z] = dimensions[0];
+        const fit = 84 / Math.max(x, y, z);
+        part.scale.set((x / 84) * fit, (y / 84) * fit, (z / 32) * fit);
+      }
     }
     part.traverse((obj) => {
       obj.castShadow = obj.receiveShadow = true;
     });
     scene.add(part);
     renderer.shadowMap.needsUpdate = true;
-    reset();
+    invalidate();
   }
 
   function rotate(dx, dy) {

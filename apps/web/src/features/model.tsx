@@ -2,9 +2,11 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Minus, Plus, Maximize, RotateCcw, Rotate3D } from "lucide-react";
 import type { S } from "@/shared/core";
+import { gearSize } from "./dimensions";
 type Viewer = ReturnType<typeof import("./viewer").createViewer>;
 export function Scene({
   geometry,
+  sizes,
   colors,
   index,
   children,
@@ -12,6 +14,7 @@ export function Scene({
   visible,
 }: {
   geometry?: S["Geometry"];
+  sizes?: S["QuotePart"][];
   colors: string[];
   index?: number;
   children?: ReactNode;
@@ -23,10 +26,16 @@ export function Scene({
   const [fallback, set] = useState(false),
     [loaded, ready] = useState(false);
   const positions = geometry?.positions;
-  const paint = useRef({ colors, index });
+  const dimensions = demo
+    ? [sizes?.[0]?.sizeMm ?? gearSize]
+    : geometry?.parts?.map(
+        (p) => sizes?.find((r) => r.partId === p.partId)?.sizeMm ?? p.sizeMm,
+      );
+  const paint = useRef({ colors, index, dimensions });
+  const sizeKey = JSON.stringify(dimensions);
   useEffect(() => {
-    paint.current = { colors, index };
-  }, [colors, index]);
+    paint.current = { colors, index, dimensions };
+  }, [colors, index, sizeKey]);
   useEffect(() => {
     let active = true;
     if (!demo && !positions?.length) {
@@ -37,7 +46,7 @@ export function Scene({
       .then(({ createViewer }) => {
         if (!active || !canvas.current) return;
         const v = (view.current = createViewer(canvas.current));
-        v.setPart(positions, geometry?.parts);
+        v.setPart(positions, geometry?.parts, paint.current.dimensions);
         v.setColor(paint.current.colors[0] || "#ff7138");
         v.paint(paint.current.colors, paint.current.index);
         requestAnimationFrame(() => {
@@ -56,6 +65,13 @@ export function Scene({
       view.current = null;
     };
   }, [demo, geometry?.parts?.map((x) => x.partId).join(",")]);
+  useEffect(() => {
+    const v = view.current;
+    if (!v) return;
+    v.setPart(positions, geometry?.parts, dimensions);
+    v.setColor(colors[0] || "#ff7138");
+    v.paint(colors, index);
+  }, [sizeKey]);
   useEffect(() => {
     if (loaded) {
       view.current?.setColor(colors[0] || "#ff7138");
@@ -78,6 +94,11 @@ export function Scene({
           ) : (
             <p>Просмотр недоступен</p>
           )}
+          {geometry?.views?.length && sizes?.some((p) => p.sizeMm) ? (
+            <small className="original-views">
+              На снимках показаны исходные пропорции
+            </small>
+          ) : null}
         </div>
       ) : (
         <>

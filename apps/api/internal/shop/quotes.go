@@ -13,9 +13,10 @@ import (
 )
 
 type part struct {
-	ID       string `json:"partId"`
-	Quantity int    `json:"quantity"`
-	Spool    string `json:"spoolId,omitempty"`
+	ID       string    `json:"partId"`
+	Quantity int       `json:"quantity"`
+	Spool    string    `json:"spoolId,omitempty"`
+	Size     []float64 `json:"sizeMm,omitempty"`
 }
 type quoteRequest struct {
 	Model        string `json:"modelVersionId"`
@@ -93,6 +94,17 @@ func layout(input quoteRequest, parts []geometry.Part, bed [3]int) (plan, error)
 			return plan{}, invalid
 		}
 		seen[item.ID] = true
+		if item.Size != nil {
+			if len(item.Size) != len(dims) {
+				return plan{}, invalid
+			}
+			for axis, mm := range item.Size {
+				if !(mm >= 0.001 && mm <= 2000) {
+					return plan{}, invalid
+				}
+				dims[axis] = mm
+			}
+		}
 		x, y, z := int(math.Ceil(dims[0])), int(math.Ceil(dims[1])), int(math.Ceil(dims[2]))
 		if min(x, y, z) < 1 || z > bed[2] {
 			return plan{}, conflict

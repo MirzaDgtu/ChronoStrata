@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
+import { postalRegion } from "@/shared/postal";
+import { recipientError } from "@/shared/core";
 const origin = process.env.API_ORIGIN || "http://127.0.0.1:58080";
 async function proxy(req: NextRequest) {
   const path = req.nextUrl.pathname.slice(7);
@@ -32,13 +34,34 @@ async function proxy(req: NextRequest) {
       encodeURIComponent(req.nextUrl.searchParams.get("partId") || "")
     : "";
   try {
+    const body = method === "POST" ? await req.arrayBuffer() : undefined;
+    if (body && (path === "/quotes" || path === "/checkout")) {
+      let data;
+      try {
+        data = JSON.parse(new TextDecoder().decode(body));
+      } catch {
+        return new Response(null, { status: 400 });
+      }
+      let code;
+      if (path === "/quotes") {
+        const lines = String(data?.requirements).split("\n");
+        const field = (name: string) =>
+          lines
+            .find((line) => line.startsWith(name + ": "))
+            ?.slice(name.length + 2) ?? "";
+        if (recipientError(field)) return new Response(null, { status: 422 });
+        code = field("Индекс");
+      } else code = /^(\d{6}), /.exec(String(data?.deliveryAddress))?.[1];
+      if (!code || !postalRegion(code))
+        return new Response(null, { status: 422 });
+    }
     const upstream = await fetch(origin + "/api/v1" + path + query, {
       method,
       headers,
       redirect: "error",
       cache: "no-store",
       signal: AbortSignal.timeout(35000),
-      body: method === "POST" ? await req.arrayBuffer() : undefined,
+      body,
     });
     const out = new Headers({
       "Cache-Control": "private, no-store",

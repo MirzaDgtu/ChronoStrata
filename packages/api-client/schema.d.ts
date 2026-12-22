@@ -1063,6 +1063,8 @@ export interface components {
         };
         QuotePart: components["schemas"]["Part"] & {
             spoolId: components["schemas"]["Id"];
+            /** @description Requested print dimensions along X, Y and Z in mm. Defaults to the original part dimensions. */
+            sizeMm?: number[];
         };
         QuoteRequest: {
             /** Format: email */

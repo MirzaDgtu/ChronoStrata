@@ -26,16 +26,41 @@ export const valid = (p: Part[]) =>
       x.quantity >= 1 &&
       x.quantity <= 100,
   );
+export function phoneError(value: string) {
+  if (!value.trim()) return "Укажите телефон получателя.";
+  return /^(?:\+7|8)\d{10}$/.test(value.replace(/[ ()-]/g, ""))
+    ? ""
+    : "Введите +7 или 8 и ещё 10 цифр, например +7 900 123-45-67.";
+}
+export function localDay(offset = 0, now = new Date()) {
+  const date = new Date(now);
+  date.setDate(date.getDate() + offset);
+  return [
+    date.getFullYear(),
+    String(date.getMonth() + 1).padStart(2, "0"),
+    String(date.getDate()).padStart(2, "0"),
+  ].join("-");
+}
+export const consentField = "Согласие на обработку персональных данных";
+export const fullNamePattern = String.raw`\s*\p{L}+[\p{L}’'\-]*(?:\s+\p{L}+[\p{L}’'\-]*)+\s*`;
+export function recipientError(field: (name: string) => string) {
+  if (!new RegExp("^" + fullNamePattern + "$", "u").test(field("ФИО")))
+    return "Укажите фамилию и имя получателя.";
+  if (phoneError(field("Телефон"))) return phoneError(field("Телефон"));
+  if (
+    field("Страна") !== "Россия" ||
+    ["Город", "Индекс", "Улица", "Дом"].some((name) => !field(name).trim())
+  )
+    return "Заполните адрес доставки.";
+  if (field(consentField) !== "Да")
+    return "Для отправки заявки нужно согласие на обработку персональных данных.";
+  return "";
+}
 export function answers(data: FormData) {
-  for (const key of [
-    "Назначение",
-    "Условия",
-    "Направление",
-    "Материал",
-    "email",
-  ])
-    if (!String(data.get(key) || "").trim())
-      throw Error("Заполните обязательные поля");
+  const error = recipientError((name) => String(data.get(name) ?? "").trim());
+  if (error) throw Error(error);
+  if (!String(data.get("email") ?? "").trim())
+    throw Error("Укажите электронную почту.");
   return [...data]
     .filter(([k, v]) => k !== "email" && String(v).trim())
     .map(

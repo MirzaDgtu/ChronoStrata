@@ -185,6 +185,12 @@ components:
           required: [spoolId]
           properties:
             spoolId: { $ref: '#/components/schemas/Id' }
+            sizeMm:
+              description: Requested print dimensions along X, Y and Z in mm. Defaults to the original part dimensions.
+              type: array
+              minItems: 3
+              maxItems: 3
+              items: { type: number, minimum: 0.001, maximum: 2000 }
     QuoteRequest:
       type: object
       required: [modelVersionId, parts, email]

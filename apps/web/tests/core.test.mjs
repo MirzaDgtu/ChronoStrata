@@ -6,6 +6,9 @@ import {
   valid,
   answers,
   operation,
+  phoneError,
+  consentField,
+  localDay,
 } from "../src/shared/core.ts";
 test("units", () => {
   assert.match(money(125, "RUB"), /1,25/);
@@ -36,20 +39,45 @@ test("a reselected file keeps the key only for identical bytes", () => {
 test("only answers from visible fields go to the workshop", () => {
   const f = new FormData();
   for (const [k, v] of Object.entries({
-    Условия: "комната",
-    Назначение: "рамка",
-    Направление: "Москва",
+    ФИО: "Иванов Иван",
+    Страна: "Россия",
+    Улица: "Садовая",
+    Дом: "12",
+    [consentField]: "Да",
+    Город: "Москва",
+    Индекс: "101000",
+    Телефон: "+79001234567",
     email: "x@example.test",
-    Материал: "PLA",
-    Комментарий: "   ",
+    Комментарий: " ",
   }))
     f.set(k, v);
-  assert.equal(
-    answers(f),
-    "Условия: комната\nНазначение: рамка\nНаправление: Москва\nМатериал: PLA",
-  );
-  f.set("Назначение", "   ");
+  assert.match(answers(f), /Телефон: [+]79001234567/);
+  assert.doesNotMatch(answers(f), /Комментарий|email/);
+  for (const field of ["Телефон", "ФИО", "Улица", "Дом", consentField]) {
+    const saved = f.get(field);
+    f.delete(field);
+    assert.throws(() => answers(f));
+    f.set(field, saved);
+  }
+  f.set("ФИО", "Иванов");
   assert.throws(() => answers(f));
+});
+test("a week from today uses the local calendar", () => {
+  assert.equal(localDay(7, new Date(2026, 11, 29, 23, 59)), "2027-01-05");
+  assert.equal(localDay(7, new Date(2028, 1, 22)), "2028-02-29");
+});
+import { postalRegion, postalError } from "../src/shared/postal.ts";
+test("postal codes must exist and accept delivery", () => {
+  assert.equal(postalRegion("101000"), "Москва");
+  assert.equal(postalRegion("367000"), "Республика Дагестан");
+  for (const code of ["", "123", "abcdef", "999999", "101300"])
+    assert.ok(postalError(code));
+});
+test("required phone accepts Russian formats", () => {
+  for (const phone of ["+7 (900) 123-45-67", "89001234567"])
+    assert.equal(phoneError(phone), "");
+  for (const phone of ["", "123", "89001234567x", "9001234567"])
+    assert.ok(phoneError(phone));
 });
 test("every selected part needs a spool and a bounded integer", () => {
   const parts = Array.from({ length: 32 }, (_, i) => ({

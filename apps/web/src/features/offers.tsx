@@ -1,7 +1,15 @@
 "use client";
 import { useState } from "react";
 import { get, post } from "@/shared/api";
-import { date, money, short, status, weight, type Offer } from "@/shared/core";
+import {
+  date,
+  fullNamePattern,
+  money,
+  short,
+  status,
+  weight,
+  type Offer,
+} from "@/shared/core";
 import {
   Title,
   Action,
@@ -14,7 +22,10 @@ import {
 } from "@/shared/ui";
 import { Access } from "./access";
 import { Scene } from "./model";
+import { formatSize } from "./dimensions";
 import { tint } from "./help";
+import { PostalInput } from "./postal-input";
+import { postalError } from "@/shared/postal";
 export function Summary({ q }: { q: Offer }) {
   const color = (id: string) => q.plan.colors?.[id] || "Цвет не сохранён";
   return (
@@ -23,6 +34,7 @@ export function Summary({ q }: { q: Offer }) {
       <small>Версия {q.modelVersionId}</small>
       <Scene
         geometry={q.geometry}
+        sizes={q.request.parts}
         colors={
           q.geometry?.parts?.map((p) =>
             tint(
@@ -37,9 +49,11 @@ export function Summary({ q }: { q: Offer }) {
       {q.request.parts.map((p, i) => (
         <p key={p.partId}>
           Часть {i + 1} ·{" "}
-          {q.geometry?.parts
-            ?.find((x) => x.partId === p.partId)
-            ?.sizeMm.join(" × ")}{" "}
+          {formatSize(
+            p.sizeMm ??
+              q.geometry?.parts?.find((x) => x.partId === p.partId)?.sizeMm ??
+              [],
+          )}{" "}
           мм · {p.quantity} шт. · {color(p.spoolId)}
           <br />
           <small>
@@ -194,14 +208,31 @@ export function OfferPage({
   );
 }
 function Checkout({ q, refresh }: { q: Offer; refresh: () => void }) {
-  const [address, set] = useState(""),
-    [person, who] = useState(""),
-    [ok, agree] = useState(false);
-  const destination =
+  const answer = (key: string) =>
     q.request.requirements
       ?.split("\n")
-      .find((x) => x.startsWith("Направление: "))
-      ?.slice(13) || "";
+      .find((line) => line.startsWith(key + ": "))
+      ?.slice(key.length + 2) ?? "";
+  const legacy = answer("Направление");
+  const city = answer("Город") || (/^\d{6}$/.test(legacy) ? "" : legacy);
+  const code = answer("Индекс") || (/^\d{6}$/.test(legacy) ? legacy : "");
+  const [postal, setPostal] = useState(code),
+    [street, setStreet] = useState(answer("Улица")),
+    [house, setHouse] = useState(answer("Дом")),
+    [flat, setFlat] = useState(answer("Квартира")),
+    [town, setTown] = useState(city),
+    [person, who] = useState(answer("ФИО")),
+    [ok, agree] = useState(false);
+  const address = [
+    postal,
+    answer("Страна") || "Россия",
+    town.trim(),
+    street.trim(),
+    house.trim() && "д. " + house.trim(),
+    flat.trim() && "кв. / офис " + flat.trim(),
+  ]
+    .filter(Boolean)
+    .join(", ");
   return (
     <Action
       label={
@@ -213,6 +244,7 @@ function Checkout({ q, refresh }: { q: Offer; refresh: () => void }) {
       refresh={refresh}
       submit={async () => {
         agree(false);
+        if (postalError(postal)) throw Error(postalError(postal));
         const fresh = await get("/quote-versions/{id}", q.id);
         if (fresh.orderId) return go("/orders/" + fresh.orderId);
         if (
@@ -231,9 +263,7 @@ function Checkout({ q, refresh }: { q: Offer; refresh: () => void }) {
           quoteVersionId: q.id,
           confirmedTotal: q.total,
           recipient: person.trim(),
-          deliveryAddress: [destination, address.trim()]
-            .filter(Boolean)
-            .join(", "),
+          deliveryAddress: address,
         });
         go("/orders/" + order.id + "/payment");
       }}
@@ -243,11 +273,12 @@ function Checkout({ q, refresh }: { q: Offer; refresh: () => void }) {
         Для смены направления нужен пересчёт.
       </p>
       <label>
-        Получатель
+        ФИО получателя
         <input
           name="recipient"
           required
-          pattern=".*\S.*"
+          pattern={fullNamePattern}
+          title="Укажите фамилию, имя и отчество, если есть"
           value={person}
           onChange={(e) => {
             who(e.target.value);
@@ -256,18 +287,81 @@ function Checkout({ q, refresh }: { q: Offer; refresh: () => void }) {
         />
       </label>
       <label>
-        Адрес в направлении «{destination}»
+        Страна
+        <input value="Россия" readOnly />
+      </label>
+      <label>
+        Город или населённый пункт
         <input
-          name="deliveryAddress"
+          name="city"
+          autoComplete="address-level2"
+          value={town}
           required
+          readOnly={!!city}
           pattern=".*\S.*"
-          value={address}
           onChange={(e) => {
-            set(e.target.value);
+            setTown(e.target.value);
             agree(false);
           }}
         />
       </label>
+      {code && !postalError(code) ? (
+        <label>
+          Почтовый индекс
+          <input name="Индекс" value={postal} readOnly />
+        </label>
+      ) : (
+        <PostalInput
+          initial={postal}
+          onChange={(v) => {
+            setPostal(v);
+            agree(false);
+          }}
+        />
+      )}
+      <label>
+        Улица
+        <input
+          name="street"
+          placeholder="Например, ул. Садовая"
+          autoComplete="address-line1"
+          required
+          pattern=".*\S.*"
+          value={street}
+          onChange={(e) => {
+            setStreet(e.target.value);
+            agree(false);
+          }}
+        />
+      </label>
+      <div className="quote-fields">
+        <label>
+          Дом и корпус
+          <input
+            name="house"
+            placeholder="12, корп. 2"
+            required
+            pattern=".*\S.*"
+            value={house}
+            onChange={(e) => {
+              setHouse(e.target.value);
+              agree(false);
+            }}
+          />
+        </label>
+        <label>
+          Квартира или офис <small>если есть</small>
+          <input
+            name="flat"
+            placeholder="15"
+            value={flat}
+            onChange={(e) => {
+              setFlat(e.target.value);
+              agree(false);
+            }}
+          />
+        </label>
+      </div>
       <label>
         <input
           type="checkbox"
@@ -275,8 +369,7 @@ function Checkout({ q, refresh }: { q: Offer; refresh: () => void }) {
           required
           onChange={(e) => agree(e.target.checked)}
         />
-        Согласен с составом, ценой, сроками и доставкой · {person},{" "}
-        {destination} {address}
+        Согласен с составом, ценой, сроками и доставкой · {person}, {address}
       </label>
     </Action>
   );
