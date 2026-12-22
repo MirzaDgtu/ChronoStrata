@@ -112,6 +112,13 @@ test("material, unique colors and layer follow the uploaded model", async ({
   await request.click();
   await expect(p).toHaveURL(/\/models\/[^/]+\/request$/);
   await expect(p.getByText(/90 × 90 × 20 мм/)).toBeVisible();
+  await click(p, "Изменить габариты");
+  await p.getByLabel("X, мм").fill("135");
+  await click(p, "Применить");
+  await p.getByLabel("Подтверждаю габариты печати").check();
+  await click(p, "На одну больше");
+  await expect(p.getByLabel("Количество")).toHaveValue("2");
+  await expect(p.getByLabel("Подтверждаю габариты печати")).toBeChecked();
   const material = p.getByRole("combobox", { name: "Материал" });
   await expect(material).toHaveValue("PETG");
   await expect(p.getByRole("button", { name: "Белый" })).toHaveAttribute(
@@ -147,7 +154,23 @@ test("material, unique colors and layer follow the uploaded model", async ({
       return new Intl.DateTimeFormat("sv-SE").format(d);
     }),
   );
-  await p.locator("input[type=date]").fill("2099-01-13");
+  const deadline = p.getByRole("textbox", { name: "К какой дате нужен заказ" });
+  await expect(deadline).toHaveValue(/^\d{2}\.\d{2}\.\d{4}$/);
+  await p.locator("input[type=date]").fill("2099-01-12");
+  await expect(deadline).toHaveValue("12.01.2099");
+  for (const invalid of ["31.02.2099", "01.01.2000", "13.01"]) {
+    await deadline.fill(invalid);
+    expect(
+      await deadline.evaluate((el: HTMLInputElement) => el.validity.valid),
+    ).toBe(false);
+  }
+  await deadline.fill("");
+  expect(
+    await deadline.evaluate((el: HTMLInputElement) => el.validity.valid),
+  ).toBe(true);
+  await deadline.fill("13012099");
+  await expect(deadline).toHaveValue("13.01.2099");
+  await expect(p.locator("input[type=date]")).toHaveValue("2099-01-13");
   await expect(p.locator("canvas")).toHaveCount(0);
   const requestUrl = p.url();
   await click(p, "Просмотр");
@@ -156,7 +179,7 @@ test("material, unique colors and layer follow the uploaded model", async ({
   await expect(p).toHaveURL(requestUrl);
   for (const text of [
     "PETG · Белый",
-    "90 × 90 × 20 мм",
+    "135 × 135 × 30 мм · 2 шт.",
     "Иванов Иван Иванович",
     "Садовая",
     "13.01.2099",
@@ -172,11 +195,48 @@ test("material, unique colors and layer follow the uploaded model", async ({
   await expect(consent(p)).not.toBeChecked();
   await expect(submit).toBeDisabled();
   await expect(p.locator("input[type=date]")).toHaveValue("2099-01-13");
+  await expect(deadline).toHaveValue("13.01.2099");
+  await expect(p.getByLabel("Количество")).toHaveValue("2");
+  await expect(p.getByText("135 × 135 × 30 мм")).toBeVisible();
   await expect(p.getByRole("button", { name: "Синий" })).toHaveAttribute(
     "aria-pressed",
     "true",
   );
   await expect(p.getByText(/Толщина слоя.*0,16 мм/)).toBeVisible();
+  await p.getByLabel("Подтверждаю габариты печати").check();
+  await consent(p).check();
+  await p.route("**/api/v1/quotes", (route) => route.fulfill({ status: 422 }));
+  const sent = p.waitForRequest("**/api/v1/quotes");
+  await submit.click();
+  expect((await sent).postDataJSON().parts).toMatchObject([
+    { quantity: 2, sizeMm: [135, 135, 30] },
+  ]);
+});
+test("request edits apply only to the selected part", async ({ page: p }) => {
+  await p.goto("/");
+  await p.locator("input[type=file]").setInputFiles("tests/pair.3mf");
+  await p.waitForURL("**/models/*");
+  await p.locator("#confirm").click();
+  await expect(p.getByText("Размеры подтверждены")).toBeVisible();
+  await click(p, "Запросить расчёт");
+  const [first, second] = [1, 2].map((i) =>
+    p.getByRole("group", { name: "Деталь " + i, exact: true }),
+  );
+  const count = second.getByLabel("Количество");
+  await count.fill("101");
+  await expect(p.getByRole("button", { name: "Просмотр" })).toBeDisabled();
+  await count.fill("4");
+  await second.getByRole("button", { name: "Изменить габариты" }).click();
+  await p.getByLabel("Сохранять пропорции").uncheck();
+  await p.getByLabel("X, мм").fill("77");
+  await click(p, "Применить");
+  await expect(second).toContainText("77 ×");
+  await expect(first).not.toContainText("77 ×");
+  await expect(first.getByLabel("Количество")).toHaveValue("1");
+  await p.getByRole("link", { name: "Вернуться в конфигуратор" }).click();
+  await p.getByRole("button", { name: /Часть 2/ }).click();
+  await expect(p.locator("#copies")).toHaveValue("4");
+  await expect(p.locator("#size")).toContainText("77 ×");
 });
 test("file and replacement", async ({ page: p }) => {
   await respectLimit(p);
@@ -515,7 +575,7 @@ test("example opens the request and uses edited dimensions", async ({
   await click(p, "Вернуться к заявке");
   await expect(preview).not.toBeVisible();
   await expect(p).toHaveURL(requestUrl);
-  await p.getByRole("link", { name: "Изменить размеры и количество" }).click();
+  await p.getByRole("link", { name: "Вернуться в конфигуратор" }).click();
   await expect(p.locator("#size")).toHaveText("42 × 42 × 12 мм");
   if (!process.env.ADMIN_PASSWORD) return;
   await expect(p.locator("#swatches input:checked")).toHaveCount(1);

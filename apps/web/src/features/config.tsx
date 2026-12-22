@@ -6,7 +6,6 @@ import {
   ArrowRight,
   Ruler,
   Plus,
-  Minus,
   MessageSquare,
   Check,
   Cable,
@@ -16,6 +15,7 @@ import {
 import { stroke, type Paint, type Brush, type FillMode } from "./paint";
 import { PaintTools, type Tool } from "./paint-tools";
 import { Scene } from "./model";
+import { Quantity } from "./quantity";
 import { Dimensions, formatSize, gearSize } from "./dimensions";
 import { Help, colorsFor, palette, labels, tint, type Spool } from "./help";
 import { get, post, guest } from "@/shared/api";
@@ -712,35 +712,7 @@ function Editor({
               ))}
             </select>
           </label>
-          <div className="quantity">
-            <label htmlFor="copies">Количество</label>
-            <div className="stepper">
-              <button
-                className="icon"
-                aria-label="На одну меньше"
-                disabled={quantity <= 1}
-                onClick={() => copies(quantity - 1)}
-              >
-                <Minus />
-              </button>
-              <input
-                type="number"
-                id="copies"
-                min={1}
-                max={100}
-                value={quantity || ""}
-                onChange={(e) => copies(+e.target.value)}
-              />
-              <button
-                className="icon"
-                aria-label="На одну больше"
-                disabled={quantity >= 100}
-                onClick={() => copies(quantity + 1)}
-              >
-                <Plus />
-              </button>
-            </div>
-          </div>
+          <Quantity id="copies" quantity={quantity} copies={copies} />
           <details id="comment">
             <summary>
               <MessageSquare />

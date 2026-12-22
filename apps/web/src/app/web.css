@@ -3,14 +3,13 @@
   top: 100%;
   text-align: center;
 }
-.dimensions .edit-size {
+.edit-size {
   gap: 8px;
   min-height: 44px;
   flex-wrap: wrap;
   color: inherit;
 }
-.dimensions dialog {
-  display: revert;
+.size-dialog {
   font-size: 15px;
 }
 .size-fields {
@@ -23,7 +22,7 @@
   width: 100%;
   margin-top: 6px;
 }
-.dimensions form .outlined {
+.size-dialog form .outlined {
   width: 100%;
   justify-content: center;
 }
@@ -346,6 +345,37 @@ td a {
   margin-top: 8px;
   font-size: 14px;
 }
+.quote-size,
+.quote-part .quantity {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin-bottom: 10px;
+  font-size: 15px;
+  font-weight: 730;
+}
+.quote-size .edit-size {
+  font-weight: inherit;
+}
+.quote-part .quantity label {
+  margin: 0;
+}
+.quote-part .stepper input {
+  width: 52px;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  background: transparent;
+  text-align: center;
+  font-weight: 690;
+  appearance: textfield;
+}
+.quote-part .stepper input::-webkit-inner-spin-button,
+.quote-part .stepper input::-webkit-outer-spin-button {
+  appearance: none;
+}
 .quote-fields {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 215px), 1fr));
@@ -361,8 +391,26 @@ td a {
 .quote-form textarea {
   margin: 6px 0 0;
 }
-.quote-form input[type="date"] {
+.order-date {
   max-width: 260px;
+}
+.date-control {
+  position: relative;
+}
+.date-control #order-day {
+  padding-right: 46px;
+}
+.date-control input[type="date"],
+.date-control button {
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: 44px;
+  margin: 0;
+  border-radius: 10px;
+}
+.date-control input[type="date"] {
+  opacity: 0;
+  pointer-events: none;
 }
 form input[aria-invalid="true"],
 .quote-form input:user-invalid {
@@ -379,7 +427,8 @@ form input[aria-invalid="true"],
   font-weight: 550;
   margin-top: 6px;
 }
-input:user-invalid + .field-error {
+input:user-invalid + .field-error,
+.date-control:has(:user-invalid) + .field-error {
   display: block;
 }
 #postal-hint,

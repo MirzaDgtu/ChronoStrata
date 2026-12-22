@@ -14,11 +14,80 @@ import {
 } from "@/shared/core";
 import { postalError } from "@/shared/postal";
 import { readDraft, defaultLayer } from "./config";
-import { formatSize } from "./dimensions";
+import { Quantity } from "./quantity";
+import { Dimensions, gearSize } from "./dimensions";
 import { colorsFor, tint, type Spool } from "./help";
 import { PostalInput } from "./postal-input";
 import { RequestPreview } from "./request-preview";
-import { Eye } from "lucide-react";
+import { CalendarDays, Eye } from "lucide-react";
+
+function OrderDate({ initial }: { initial: string }) {
+  const picker = useRef<HTMLInputElement>(null);
+  const display = useRef<HTMLInputElement>(null);
+  const format = (iso: string) => iso.split("-").reverse().join(".");
+  const hint = "Укажите сегодняшнюю или будущую дату в формате ДД.ММ.ГГГГ.";
+  const today = localDay();
+  useEffect(() => {
+    // A saved deadline may have expired while the draft was closed.
+    if (picker.current?.validity.rangeUnderflow)
+      display.current?.setCustomValidity(hint);
+  }, [today]);
+  return (
+    <div className="order-date">
+      <label htmlFor="order-day">К какой дате нужен заказ</label>
+      <div className="date-control">
+        <input
+          id="order-day"
+          ref={display}
+          inputMode="numeric"
+          placeholder="ДД.ММ.ГГГГ"
+          aria-describedby="date-hint"
+          defaultValue={format(initial)}
+          onChange={({ currentTarget: field }) => {
+            const calendar = picker.current!;
+            field.value = field.value.replace(
+              /^(\d{2})(\d{2})(\d{4})$/,
+              "$1.$2.$3",
+            );
+            // The calendar validates real dates and supplies ISO to FormData.
+            calendar.value = /^\d{2}\.\d{2}\.\d{4}$/.test(field.value)
+              ? field.value.split(".").reverse().join("-")
+              : "";
+            field.setCustomValidity(
+              field.value && (!calendar.value || !calendar.validity.valid)
+                ? hint
+                : "",
+            );
+          }}
+        />
+        <input
+          ref={picker}
+          type="date"
+          name="Желаемая дата"
+          min={today}
+          defaultValue={initial}
+          tabIndex={-1}
+          aria-hidden="true"
+          onChange={({ currentTarget }) => {
+            const field = display.current!;
+            field.value = format(currentTarget.value);
+            field.setCustomValidity(currentTarget.validity.valid ? "" : hint);
+          }}
+        />
+        <button
+          type="button"
+          aria-label="Выбрать дату в календаре"
+          onClick={() => picker.current?.showPicker()}
+        >
+          <CalendarDays />
+        </button>
+      </div>
+      <span className="field-error error" id="date-hint">
+        {hint}
+      </span>
+    </div>
+  );
+}
 
 export function Request({ id }: { id?: string }) {
   const { data, info } = useRead(async () => {
@@ -81,7 +150,6 @@ function RequestForm({
   const [phone, setPhone] = useState(initial["Телефон"] ?? "");
   const [consented, setConsented] = useState(false);
   const [blurred, blur] = useState(false);
-  const today = localDay();
   const [desired] = useState(() => initial["Желаемая дата"] ?? localDay(7));
   const a = useAction();
   const parts = draft.parts.filter((p) => !draft.excluded.includes(p.partId));
@@ -102,6 +170,19 @@ function RequestForm({
     ) &&
     !!material &&
     parts.every((p) => selected(p)?.material === material);
+  function save(next: typeof draft) {
+    sessionStorage.setItem(version, JSON.stringify(next));
+    update(next);
+  }
+  function edit(part: Part, patch: Partial<Pick<Part, "sizeMm" | "quantity">>) {
+    save({
+      ...draft,
+      parts: draft.parts.map((p) =>
+        p.partId === part.partId ? { ...p, ...patch } : p,
+      ),
+      confirmed: "sizeMm" in patch ? false : draft.confirmed,
+    });
+  }
   function choose(material: string, part?: Part, spool?: Spool) {
     const choices = colorsFor(spools, material);
     const next = {
@@ -114,8 +195,7 @@ function RequestForm({
         return { ...p, spoolId: choice.id };
       }),
     };
-    sessionStorage.setItem(version, JSON.stringify(next));
-    update(next);
+    save(next);
   }
   const phoneMessage = phoneError(phone);
   return (
@@ -293,19 +373,7 @@ function RequestForm({
                 placeholder="Например, деталь будет на улице. Нужен пластик, который выдержит мороз."
               />
             </label>
-            <label>
-              К какой дате нужен заказ
-              <input
-                name="Желаемая дата"
-                type="date"
-                min={today}
-                aria-describedby="date-hint"
-                defaultValue={desired}
-              />
-              <span className="field-error error" id="date-hint">
-                Укажите сегодняшнюю или будущую дату.
-              </span>
-            </label>
+            <OrderDate initial={desired} />
           </div>
         </section>
         <section className="panel">
@@ -341,17 +409,47 @@ function RequestForm({
           </div>
           {parts.map((p, i) => {
             const current = selected(p);
-            const size =
-              p.sizeMm ??
-              model?.geometry?.parts?.find((x) => x.partId === p.partId)
-                ?.sizeMm ??
-              [];
+            const original = model
+              ? model.geometry?.parts?.find((x) => x.partId === p.partId)
+                  ?.sizeMm
+              : gearSize;
             return (
-              <div key={p.partId} className="quote-part">
-                <h3>
-                  {parts.length > 1 ? "Деталь " + (i + 1) + " · " : ""}
-                  {formatSize(size)} мм · {p.quantity} шт.
-                </h3>
+              <div
+                key={p.partId}
+                className="quote-part"
+                role="group"
+                aria-label={"Деталь " + (i + 1)}
+              >
+                {parts.length > 1 && <h3>Деталь {i + 1}</h3>}
+                {original && (
+                  <div className="quote-size">
+                    Габариты
+                    <Dimensions
+                      id={"size-" + i}
+                      original={original}
+                      size={p.sizeMm ?? original}
+                      disabled={a.busy}
+                      change={(sizeMm) =>
+                        edit(p, {
+                          sizeMm: sizeMm ?? (model ? undefined : gearSize),
+                        })
+                      }
+                    />
+                  </div>
+                )}
+                <Quantity
+                  id={"copies-" + i}
+                  quantity={p.quantity}
+                  disabled={a.busy}
+                  copies={(quantity) => edit(p, { quantity })}
+                />
+                {(!Number.isInteger(p.quantity) ||
+                  p.quantity < 1 ||
+                  p.quantity > 100) && (
+                  <p className="error" role="alert">
+                    Введите целое число от 1 до 100.
+                  </p>
+                )}
                 {p.paint ? (
                   <p>
                     Основа · {current?.color}. Раскраска ·{" "}
@@ -399,19 +497,24 @@ function RequestForm({
             type="button"
             className="outlined preview-button"
             aria-haspopup="dialog"
+            disabled={!valid(parts)}
             onClick={openPreview}
           >
             <Eye />
             Просмотр
           </button>
-          <a href={back}>Изменить размеры и количество в конфигураторе</a>
+          <a href={back}>Вернуться в конфигуратор</a>
           {confirmSize && (
             <label>
-              <input type="checkbox" required />
+              <input
+                key={JSON.stringify(parts.map((p) => p.sizeMm))}
+                type="checkbox"
+                required
+              />
               Подтверждаю габариты печати
             </label>
           )}
-          {!available && (
+          {!available && valid(parts) && (
             <p role="alert" className="error">
               {spools.length
                 ? "Выберите доступный материал и цвет для каждой детали."
