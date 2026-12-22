@@ -42,3 +42,17 @@ test("produce a smaller binary STL with finite coordinates and unit normals", as
   data.setFloat32(96, NaN, true);
   await assert.rejects(simplify(data.buffer, 1200));
 });
+
+test("download applies print dimensions without changing original vertices", async () => {
+  const { scalePart } = await import("../src/features/positions.ts");
+  const { binarySTL } = await import("../src/features/stl.ts");
+  const source = new Float32Array([0, 0, 0, 10, 0, 0, 0, 10, 10]);
+  const points = source.slice();
+  scalePart(points, { start: 0, count: 3, sizeMm: [10, 10, 10] }, [20, 5, 10]);
+  const out = new DataView(binarySTL(points));
+  assert.equal(out.getUint32(80, true), 1);
+  assert.equal(out.getFloat32(96, true), -5);
+  assert.equal(out.getFloat32(108, true), 15);
+  assert.equal(out.getFloat32(124, true), 7.5);
+  assert.equal(source[0], 0);
+});

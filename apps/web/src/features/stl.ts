@@ -51,12 +51,18 @@ export async function simplify(buffer: ArrayBuffer, target: number) {
   const [faces] = MeshoptSimplifier.simplify(indices, p, 3, target * 3, 1);
   if (!faces.length || faces.length > target * 3)
     throw Error("Не удалось достичь лимита");
-  const out = new DataView(new ArrayBuffer(84 + 50 * (faces.length / 3)));
+  return binarySTL(p, faces);
+}
+
+export function binarySTL(p: Float32Array, faces?: Uint32Array) {
+  const count = faces?.length ?? p.length / 3;
+  const vertex = (i: number) => (faces ? faces[i] : i) * 3;
+  const out = new DataView(new ArrayBuffer(84 + 50 * (count / 3)));
   let offset = 84;
-  for (let i = 0; i < faces.length; i += 3) {
-    const a = faces[i] * 3,
-      b = faces[i + 1] * 3,
-      c = faces[i + 2] * 3;
+  for (let i = 0; i < count; i += 3) {
+    const a = vertex(i),
+      b = vertex(i + 1),
+      c = vertex(i + 2);
     const ux = p[b] - p[a],
       uy = p[b + 1] - p[a + 1],
       uz = p[b + 2] - p[a + 2];
@@ -74,7 +80,7 @@ export async function simplify(buffer: ArrayBuffer, target: number) {
     for (let j = 0; j < 9; j++)
       out.setFloat32(
         offset + 12 + j * 4,
-        p[faces[i + Math.floor(j / 3)] * 3 + (j % 3)],
+        p[vertex(i + Math.floor(j / 3)) + (j % 3)],
         true,
       );
     offset += 50;

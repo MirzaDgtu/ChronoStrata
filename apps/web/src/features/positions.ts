@@ -12,3 +12,25 @@ export function decodePositions(encoded: string) {
   }
   return values;
 }
+
+// Both the viewer and STL export resize each part around its own bounding box.
+export function scalePart(
+  points: Float32Array,
+  { start, count, sizeMm }: { start: number; count: number; sizeMm: number[] },
+  target?: number[],
+) {
+  if (!target || target === sizeMm) return;
+  for (let axis = 0; axis < 3; axis++) {
+    if (!sizeMm[axis] || sizeMm[axis] === target[axis]) continue;
+    let min = Infinity,
+      max = -Infinity;
+    const end = (start + count) * 3;
+    for (let i = start * 3 + axis; i < end; i += 3) {
+      min = Math.min(min, points[i]);
+      max = Math.max(max, points[i]);
+    }
+    const center = (min + max) / 2;
+    for (let i = start * 3 + axis; i < end; i += 3)
+      points[i] = center + ((points[i] - center) * target[axis]) / sizeMm[axis];
+  }
+}

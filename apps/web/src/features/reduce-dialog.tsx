@@ -1,5 +1,6 @@
 ﻿import { useRef, useState, useEffect } from "react";
 import { reduction } from "./stl";
+import { download } from "./download";
 
 type Request = {
   file: File;
@@ -60,7 +61,7 @@ function ReduceDialog({
       ),
     );
   }
-  function start() {
+  function start(action: "upload" | "save") {
     setRunning(true);
     try {
       const w = new Worker(new URL("./stl.worker.ts", import.meta.url));
@@ -68,12 +69,16 @@ function ReduceDialog({
       w.onerror = fail;
       w.onmessage = ({ data }: MessageEvent<ArrayBuffer | null>) => {
         if (!data) return fail();
-        clear();
-        resolve(
-          new File([data], file.name.replace(/\.stl$/i, "-simplified.stl"), {
+        const copy = new File(
+          [data],
+          file.name.replace(/\.stl$/i, "-simplified.stl"),
+          {
             type: "model/stl",
-          }),
+          },
         );
+        if (action === "save") download(copy);
+        clear();
+        resolve(action === "upload" ? copy : null);
       };
       w.postMessage({ file, target });
     } catch {
@@ -93,21 +98,24 @@ function ReduceDialog({
         треугольников
       </p>
       <p>
-        Чтобы загрузить модель, уменьшим сетку до {target.toLocaleString("ru")}{" "}
-        треугольников или меньше. Размер копии составит до{" "}
-        {mib(84 + 50 * target)}.
+        Уменьшим сетку до {target.toLocaleString("ru")} треугольников или
+        меньше. Размер копии составит до {mib(84 + 50 * target)}.
       </p>
       <p>
-        Обработка пройдёт в браузере. Оригинал останется на устройстве. Мелкие
-        детали могут исчезнуть, а размеры измениться. Проверьте модель после
-        загрузки.
+        Оригинал останется без изменений. Мелкие детали могут исчезнуть, а
+        размеры измениться. Копию можно скачать без отправки модели на сервер.
       </p>
       {running ? (
         <p role="status">Упрощаем сетку…</p>
       ) : (
-        <button className="primary" onClick={start}>
-          Упростить и загрузить
-        </button>
+        <>
+          <button className="primary" onClick={() => start("upload")}>
+            Упростить и загрузить
+          </button>
+          <button className="outlined" onClick={() => start("save")}>
+            Упростить и скачать STL
+          </button>
+        </>
       )}
       <button className="outlined" onClick={cancel}>
         Отмена

@@ -3,6 +3,7 @@ import { useState, useEffect, useRef, type CSSProperties } from "react";
 import {
   Box,
   Upload,
+  Download,
   ArrowRight,
   Ruler,
   Plus,
@@ -15,6 +16,7 @@ import {
 import { stroke, type Paint, type Brush, type FillMode } from "./paint";
 import { PaintTools, type Tool } from "./paint-tools";
 import { useReduction } from "./reduce-dialog";
+import { saveModel } from "./download";
 import { Scene } from "./model";
 import { Quantity } from "./quantity";
 import { Dimensions, formatSize, gearSize } from "./dimensions";
@@ -503,6 +505,25 @@ function Editor({
               {!original && assigned.some((s) => !s) && (
                 <small>Для частей без катушки показан серый цвет.</small>
               )}
+              {(m.geometry?.positionsF32 || m.geometry?.positions?.length) &&
+              filtered.length > 0 ? (
+                <>
+                  <button
+                    className="outlined"
+                    disabled={a.busy}
+                    onClick={() =>
+                      a.run(async () => {
+                        if (m.geometry) saveModel(name, m.geometry, filtered);
+                      })
+                    }
+                  >
+                    <Download /> Скачать STL
+                  </button>
+                  <small>
+                    Выбранные части в размерах печати, без цвета и повторов.
+                  </small>
+                </>
+              ) : null}
             </div>
           )}
           <div className="dimensions">

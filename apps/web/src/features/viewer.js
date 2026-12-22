@@ -1,3 +1,4 @@
+import { scalePart } from "./positions";
 import { buildRegions } from "./regions.js";
 import {
   BufferGeometry,
@@ -177,30 +178,9 @@ export function createViewer(canvas, onZoom = (value) => {}) {
         "position",
         new Float32BufferAttribute(positions, 3),
       );
-      const points = geometry.attributes.position;
-      parts.forEach(({ start, count, sizeMm }, i) => {
-        const target = dimensions?.[i];
-        if (!target || target === sizeMm) return;
-        for (let axis = 0; axis < 3; axis++) {
-          let min = Infinity,
-            max = -Infinity;
-          for (let j = start; j < start + count; j++) {
-            const value = points.getComponent(j, axis);
-            min = Math.min(min, value);
-            max = Math.max(max, value);
-          }
-          const center = (min + max) / 2;
-          for (let j = start; j < start + count; j++) {
-            points.setComponent(
-              j,
-              axis,
-              center +
-                ((points.getComponent(j, axis) - center) * target[axis]) /
-                  sizeMm[axis],
-            );
-          }
-        }
-      });
+      parts.forEach((part, i) =>
+        scalePart(geometry.attributes.position.array, part, dimensions?.[i]),
+      );
       geometry.center();
       geometry.computeVertexNormals();
       geometry.computeBoundingSphere();
