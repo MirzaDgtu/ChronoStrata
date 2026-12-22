@@ -9,6 +9,7 @@ import (
 )
 
 type order struct {
+	Shipment     string          `json:"shipmentId,omitempty"`
 	PaymentURL   string          `json:"paymentUrl,omitempty"`
 	ID           string          `json:"id"`
 	Quote        string          `json:"quoteVersionId"`
@@ -30,18 +31,19 @@ type order struct {
 func loadOrder(r *request, id string) (order, error) {
 	var o order
 	err := r.row(`SELECT o.id,o.quote_id,o.state,o.currency,o.party_price,o.delivery_price,o.grand_total,
- p.id,p.state,c.refunded,o.promised_at,coalesce(s.tracking_number,''),coalesce(s.provider,''),
+ p.id,p.state,c.refunded,o.promised_at,coalesce(s.tracking_number,''),coalesce(s.provider,''),coalesce(s.id::text,''),
  o.recipient,o.address,q.input_snapshot->>'email',
  (SELECT coalesce(jsonb_agg(jsonb_build_object('state',to_state,'at',created_at) ORDER BY created_at),'[]')
  FROM state_events WHERE entity_kind='order' AND entity_id=o.id),
  (SELECT coalesce(jsonb_agg(jsonb_build_object('id',j.id,'printerId',j.printer_id,'state',j.state,
+ 'attempts',(SELECT coalesce(jsonb_agg(jsonb_build_object('state',t.state,'at',t.started_at,'reason',coalesce(t.reason,''),'good',coalesce(a.good_quantity,0),'defective',coalesce(a.defect_quantity,0)) ORDER BY attempt_number),'[]') FROM print_attempts t LEFT JOIN print_attempt_items a ON a.attempt_id=t.id WHERE t.job_id=j.id),
  'parts',(SELECT jsonb_agg(jsonb_build_object('partId',i.part_key,'quantity',i.planned_quantity,
  'good',coalesce((SELECT sum(a.good_quantity) FROM print_attempts t JOIN print_attempt_items a ON a.attempt_id=t.id WHERE t.job_id=j.id AND a.part_key=i.part_key),0)))
  FROM production_job_items i WHERE i.job_id=j.id)) ORDER BY j.bed_number),'[]') FROM production_jobs j WHERE j.order_id=o.id)
  FROM orders o JOIN quotes q ON q.id=o.quote_id JOIN model_versions v ON v.id=q.model_version_id
  JOIN model_files f ON f.id=v.model_file_id JOIN payments p ON p.order_id=o.id JOIN sandbox_charges c ON c.payment_id=p.id
  LEFT JOIN shipments s ON s.order_id=o.id AND s.state<>'cancelled'
- WHERE o.id=$1 AND ($2 OR f.owner_id=$3) FOR UPDATE OF o`, id, r.role != "guest", optionalID(r.user)).Scan(&o.ID, &o.Quote, &o.State, &o.Total.Currency, &o.Total.Party, &o.Total.Delivery, &o.Total.Grand, &o.Payment, &o.PaymentState, &o.Refunded, &o.Ship, &o.Tracking, &o.Carrier, &o.Recipient, &o.Address, &o.Email, &o.History, &o.Jobs)
+ WHERE o.id=$1 AND ($2 OR f.owner_id=$3) FOR UPDATE OF o`, id, r.role != "guest", optionalID(r.user)).Scan(&o.ID, &o.Quote, &o.State, &o.Total.Currency, &o.Total.Party, &o.Total.Delivery, &o.Total.Grand, &o.Payment, &o.PaymentState, &o.Refunded, &o.Ship, &o.Tracking, &o.Carrier, &o.Shipment, &o.Recipient, &o.Address, &o.Email, &o.History, &o.Jobs)
 	if r.role == "guest" {
 		o.Jobs = nil
 		if err == nil && o.State == "awaiting_payment" {
@@ -63,7 +65,12 @@ func listOrders(r *request) (any, error) {
 	err := r.row(`SELECT ARRAY(SELECT o.id::text FROM orders o JOIN quotes q ON q.id=o.quote_id
 	JOIN model_versions v ON v.id=q.model_version_id JOIN model_files f ON f.id=v.model_file_id
 	WHERE f.owner_id=$1 ORDER BY o.created_at DESC)`, r.user).Scan(&ids)
-	return object{"orders": ids}, err
+	if err != nil {
+		return nil, err
+	}
+	var quotes, models []string
+	err = r.row(`SELECT ARRAY(SELECT q.id::text FROM quotes q JOIN model_versions v ON v.id=q.model_version_id JOIN model_files f ON f.id=v.model_file_id WHERE f.owner_id=$1 ORDER BY q.created_at DESC),ARRAY(SELECT id::text FROM model_files WHERE owner_id=$1 ORDER BY created_at DESC)`, r.user).Scan(&quotes, &models)
+	return object{"orders": ids, "quotes": quotes, "models": models}, err
 }
 
 func checkout(r *request) (any, error) {

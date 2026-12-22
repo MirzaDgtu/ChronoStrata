@@ -272,6 +272,7 @@ func delivered(r *request) (any, error) {
 func dashboard(r *request) (any, error) {
 	var data json.RawMessage
 	err := r.row(`SELECT jsonb_build_object(
+ 'role',$1::text,'paymentOrders',(SELECT coalesce(jsonb_object_agg(p.id,p.order_id),'{}') FROM payments p JOIN sandbox_charges c ON c.payment_id=p.id WHERE p.state='requires_review' OR (c.paid AND p.state='pending')),
  'orders',(SELECT coalesce(jsonb_agg(id),'[]') FROM orders WHERE state NOT IN ('completed','cancelled')),
  'reviews',(SELECT coalesce(jsonb_agg(id),'[]') FROM quotes WHERE state='pending_operator'),
  'payments',(SELECT coalesce(jsonb_agg(p.id),'[]') FROM payments p JOIN sandbox_charges c ON c.payment_id=p.id WHERE p.state='requires_review' OR (c.paid AND p.state='pending')),
@@ -280,6 +281,6 @@ func dashboard(r *request) (any, error) {
  'pendingMail',(SELECT count(*) FROM messages WHERE channel='outbox' AND state<>'done'),
  'queue',(SELECT count(*) FROM messages WHERE channel='jobs' AND state IN ('pending','leased')),
  'mail',(SELECT coalesce(jsonb_agg(m.content),'[]') FROM (SELECT content FROM local_mail ORDER BY created_at DESC LIMIT 50) m)
- )`).Scan(&data)
+ )`, r.role).Scan(&data)
 	return data, err
 }

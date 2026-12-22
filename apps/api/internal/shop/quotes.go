@@ -31,28 +31,37 @@ type total struct {
 	Grand    pricing.Money `json:"grandTotal"`
 }
 type plan struct {
-	PerPiece  map[string]int64   `json:"milligramsPerPiece"`
-	Printer   string             `json:"printerId"`
-	Profile   string             `json:"profileId"`
-	Slicer    string             `json:"slicer"`
-	Beds      []part             `json:"beds"`
-	Materials map[string]int64   `json:"milligrams"`
-	Seconds   int64              `json:"seconds"`
-	Start     time.Time          `json:"startsAt"`
-	Ship      time.Time          `json:"shipAt"`
-	Costs     *pricing.Breakdown `json:"costs,omitempty"`
+	PreviousTotal  *total             `json:"previousTotal,omitempty"`
+	PreviousExpiry *time.Time         `json:"previousExpiry,omitempty"`
+	Colors         map[string]string  `json:"colors,omitempty"`
+	Successor      string             `json:"successor,omitempty"`
+	Rejection      string             `json:"rejection,omitempty"`
+	PerPiece       map[string]int64   `json:"milligramsPerPiece"`
+	Printer        string             `json:"printerId"`
+	Profile        string             `json:"profileId"`
+	Slicer         string             `json:"slicer"`
+	Beds           []part             `json:"beds"`
+	Materials      map[string]int64   `json:"milligrams"`
+	Seconds        int64              `json:"seconds"`
+	Start          time.Time          `json:"startsAt"`
+	Ship           time.Time          `json:"shipAt"`
+	Costs          *pricing.Breakdown `json:"costs,omitempty"`
 }
 type quote struct {
-	ID          string        `json:"id"`
-	State       string        `json:"state"`
-	Model       string        `json:"modelVersionId"`
-	Tariff      string        `json:"tariffProfileId"`
-	Total       total         `json:"total"`
-	Estimated   pricing.Money `json:"estimatedPartyPrice"`
-	Expires     time.Time     `json:"expiresAt"`
-	Plan        plan          `json:"plan"`
-	Input       quoteRequest  `json:"request"`
-	Reservation string        `json:"reservationId,omitempty"`
+	ModelID     string          `json:"modelId,omitempty"`
+	Geometry    json.RawMessage `json:"geometry,omitempty"`
+	Machine     json.RawMessage `json:"machine,omitempty"`
+	OrderID     string          `json:"orderId,omitempty"`
+	ID          string          `json:"id"`
+	State       string          `json:"state"`
+	Model       string          `json:"modelVersionId"`
+	Tariff      string          `json:"tariffProfileId"`
+	Total       total           `json:"total"`
+	Estimated   pricing.Money   `json:"estimatedPartyPrice"`
+	Expires     time.Time       `json:"expiresAt"`
+	Plan        plan            `json:"plan"`
+	Input       quoteRequest    `json:"request"`
+	Reservation string          `json:"reservationId,omitempty"`
 }
 
 func confirm(r *request) (any, error) {
@@ -144,15 +153,17 @@ func createQuote(r *request) (any, error) {
 		}
 		in.Parts[i].Spool = id.String()
 	}
+	colors := map[string]string{}
 	var material string
 	for _, part := range in.Parts {
-		var mat string
-		if err = r.row("SELECT material FROM spools WHERE id=$1 AND active", part.Spool).Scan(&mat); err != nil {
+		var mat, color string
+		if err = r.row("SELECT material,color FROM spools WHERE id=$1 AND active", part.Spool).Scan(&mat, &color); err != nil {
 			return nil, err
 		}
 		if material != "" && mat != material {
 			return nil, conflict
 		}
+		colors[part.Spool] = mat + " · " + color
 		material = mat
 	}
 	rows, err := r.tx.Query(r.ctx, `SELECT p.id,pr.id,p.build_x_mm,p.build_y_mm,p.build_z_mm,
@@ -185,6 +196,7 @@ func createQuote(r *request) (any, error) {
 		if p.Ship.Before(done) {
 			p.Ship = p.Ship.Add(24 * time.Hour)
 		}
+		p.Colors = colors
 		q.Plan = p
 		break
 	}
@@ -243,7 +255,40 @@ func loadQuote(r *request, id string) (quote, error) {
 	}
 	return q, err
 }
-func readQuote(r *request) (any, error) { return loadQuote(r, r.id) }
+func readQuote(r *request) (any, error) {
+	q, err := loadQuote(r, r.id)
+	if err != nil {
+		return nil, err
+	}
+	err = r.row(`SELECT model_file_id,metadata,coalesce((SELECT id::text FROM orders WHERE quote_id=$2),'') FROM model_versions WHERE id=$1`, q.Model, q.ID).Scan(&q.ModelID, &q.Geometry, &q.OrderID)
+	if err == nil && r.role != "guest" {
+		err = r.row(`SELECT jsonb_build_object('name',p.name,'profile',pr.name,'nozzle',p.nozzle_mm,'size',array[p.build_x_mm,p.build_y_mm,p.build_z_mm],
+ 'stock',(SELECT jsonb_object_agg(id,remaining_milligrams) FROM spools WHERE id::text=ANY($3))) FROM printers p JOIN print_profiles pr ON pr.printer_id=p.id WHERE p.id=$1 AND pr.id=$2`, q.Plan.Printer, q.Plan.Profile, spoolIDs(q)).Scan(&q.Machine)
+	}
+	return q, err
+}
+func spoolIDs(q quote) []string {
+	ids := make([]string, 0, len(q.Plan.Materials))
+	for id := range q.Plan.Materials {
+		ids = append(ids, id)
+	}
+	return ids
+}
+func reject(r *request) (any, error) {
+	if r.reason == "" {
+		return nil, invalid
+	}
+	q, err := loadQuote(r, r.id)
+	if err != nil {
+		return nil, err
+	}
+	if q.State != "pending_operator" {
+		return nil, conflict
+	}
+	q.State = "rejected"
+	q.Plan.Rejection = r.reason
+	return q, r.exec("UPDATE quotes SET state='rejected',output_snapshot=$2 WHERE id=$1", q.ID, q.Plan)
+}
 
 func review(r *request) (any, error) {
 	in, err := parse[struct {
@@ -262,6 +307,8 @@ func review(r *request) (any, error) {
 		return nil, conflict
 	}
 	previous := q.State
+	priorPrice, priorExpiry := q.Total, q.Expires
+	q.Plan.PreviousTotal, q.Plan.PreviousExpiry = &priorPrice, &priorExpiry
 	q.Total, q.Expires, q.State, q.Estimated = in.Total, in.ExpiresAt, "offered", in.Total.Party
 	if r.path == "/operator/quotes/{id}/versions" {
 		if previous != "offered" && previous != "pending_operator" {
@@ -279,15 +326,18 @@ func review(r *request) (any, error) {
 			return nil, err
 		}
 		q = out.(quote)
+		if err = r.exec("UPDATE quotes SET output_snapshot=jsonb_set(output_snapshot,'{successor}',to_jsonb($2::text)) WHERE id=$1", r.id, q.ID); err != nil {
+			return nil, err
+		}
 	} else {
 		if previous != "pending_operator" {
 			return nil, conflict
 		}
-		if err = r.exec("UPDATE quotes SET state='offered',party_price=$2,delivery_price=$3,grand_total=$4,expires_at=$5 WHERE id=$1", q.ID, q.Total.Party, q.Total.Delivery, q.Total.Grand, q.Expires); err != nil {
+		if err = r.exec("UPDATE quotes SET state='offered',party_price=$2,delivery_price=$3,grand_total=$4,expires_at=$5,output_snapshot=$6 WHERE id=$1", q.ID, q.Total.Party, q.Total.Delivery, q.Total.Grand, q.Expires, q.Plan); err != nil {
 			return nil, err
 		}
 	}
-	return q, notify(r, "offer", q.Input.Email, object{"quoteId": q.ID, "path": "/api/v1/quote-versions/" + q.ID})
+	return q, notify(r, "offer", q.Input.Email, object{"quoteId": q.ID, "path": "/quotes/" + q.ID})
 }
 
 func notify(r *request, topic, email string, data object) error {

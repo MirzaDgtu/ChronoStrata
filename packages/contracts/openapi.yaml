@@ -51,7 +51,7 @@ components:
         title: { type: string }
         code: { type: string }
         detail: { type: string }
-    Resolution: { type: string, enum: [reserve_again, refund, cancel] }
+    Resolution: { type: string, enum: [check, reserve_again, refund, cancel] }
     Role: { type: string, enum: [operator, administrator] }
     ModelState: { type: string, enum: [uploaded, processing, awaiting_confirmation, ready, rejected, superseded] }
     QuoteState: { type: string, enum: [draft, pending_operator, offered, accepted, rejected, expired, superseded] }
@@ -105,6 +105,11 @@ components:
       type: object
       required: [printerId, profileId, slicer, beds, milligrams, seconds, startsAt, shipAt]
       properties:
+        previousTotal: { $ref: '#/components/schemas/Total' }
+        previousExpiry: { $ref: '#/components/schemas/Time' }
+        successor: { type: string }
+        rejection: { type: string }
+        colors: { type: object, additionalProperties: { type: string } }
         printerId: { $ref: '#/components/schemas/Id' }
         profileId: { $ref: '#/components/schemas/Id' }
         slicer: { $ref: '#/components/schemas/Text' }
@@ -143,6 +148,8 @@ components:
       type: object
       required: [orders, reviews, payments, dead, overdue, pendingMail, queue, mail]
       properties:
+        role: { type: string }
+        paymentOrders: { type: object, additionalProperties: { type: string } }
         orders: { type: array, items: { $ref: '#/components/schemas/Id' } }
         reviews: { type: array, items: { $ref: '#/components/schemas/Id' } }
         payments: { type: array, items: { $ref: '#/components/schemas/Id' } }
@@ -167,6 +174,7 @@ components:
       type: object
       required: [partId, quantity]
       properties:
+        good: { type: integer }
         spoolId: { $ref: '#/components/schemas/Id' }
         partId: { $ref: '#/components/schemas/Id' }
         quantity: { $ref: '#/components/schemas/Count' }
@@ -200,6 +208,17 @@ components:
       type: object
       required: [id, state, modelVersionId, total, expiresAt, estimatedPartyPrice, request, plan, tariffProfileId]
       properties:
+        modelId: { $ref: '#/components/schemas/Id' }
+        orderId: { $ref: '#/components/schemas/Id' }
+        geometry: { $ref: '#/components/schemas/Geometry' }
+        machine:
+          type: object
+          properties:
+            name: { type: string }
+            profile: { type: string }
+            nozzle: { type: number }
+            size: { type: array, items: { type: number } }
+            stock: { type: object, additionalProperties: { type: integer } }
         estimatedPartyPrice: { $ref: '#/components/schemas/Money' }
         request: { $ref: '#/components/schemas/QuoteRequest' }
         plan: { $ref: '#/components/schemas/BedPlan' }
@@ -234,6 +253,7 @@ components:
       type: object
       required: [id, state, quoteVersionId, total, paymentId, paymentState, shipAt, history, email, deliveryAddress, recipient]
       properties:
+        shipmentId: { type: string }
         paymentId: { $ref: '#/components/schemas/Id' }
         paymentState: { $ref: '#/components/schemas/PaymentState' }
         paymentUrl: { $ref: '#/components/schemas/Text' }
@@ -374,6 +394,16 @@ components:
       type: object
       required: [id, state]
       properties:
+        attempts:
+          type: array
+          items:
+            type: object
+            properties:
+              state: { type: string }
+              at: { type: string }
+              reason: { type: string }
+              good: { type: integer }
+              defective: { type: integer }
         parts: { type: array, items: { $ref: '#/components/schemas/Part' } }
         printerId: { $ref: '#/components/schemas/Id' }
         id: { $ref: '#/components/schemas/Id' }
@@ -852,6 +882,36 @@ paths:
               schema: { $ref: '#/components/schemas/Payment' }
         '400': { $ref: '#/components/responses/Problem' }
         '401': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Problem' }
+        '500': { $ref: '#/components/responses/Problem' }
+  /operator/quotes/{id}/reject:
+    post:
+      operationId: rejectQuote
+      summary: Reject a pending quote
+      description: Reject a pending quote.
+      security: [{ Staff: [] }]
+      x-role: operator
+      parameters:
+        - $ref: '#/components/parameters/Id'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Reason' }
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Offer' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
         '409': { $ref: '#/components/responses/Problem' }
         '422': { $ref: '#/components/responses/Problem' }
         '429': { $ref: '#/components/responses/Problem' }
@@ -1388,6 +1448,8 @@ paths:
                 type: object
                 required: [orders]
                 properties:
+                  models: { type: array, items: { type: string } }
+                  quotes: { type: array, items: { type: string } }
                   orders: { type: array, items: { $ref: '#/components/schemas/Id' } }
         '400': { $ref: '#/components/responses/Problem' }
         '401': { $ref: '#/components/responses/Problem' }

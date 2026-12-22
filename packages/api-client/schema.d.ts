@@ -332,6 +332,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/operator/quotes/{id}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reject a pending quote
+         * @description Reject a pending quote.
+         */
+        post: operations["rejectQuote"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/operator/quotes/{id}/review": {
         parameters: {
             query?: never;
@@ -919,7 +939,7 @@ export interface components {
             detail?: string;
         };
         /** @enum {string} */
-        Resolution: "reserve_again" | "refund" | "cancel";
+        Resolution: "check" | "reserve_again" | "refund" | "cancel";
         /** @enum {string} */
         Role: "operator" | "administrator";
         /** @enum {string} */
@@ -972,6 +992,13 @@ export interface components {
             warnings?: components["schemas"]["Text"][];
         };
         BedPlan: {
+            previousTotal?: components["schemas"]["Total"];
+            previousExpiry?: components["schemas"]["Time"];
+            successor?: string;
+            rejection?: string;
+            colors?: {
+                [key: string]: string;
+            };
             printerId: components["schemas"]["Id"];
             profileId: components["schemas"]["Id"];
             slicer: components["schemas"]["Text"];
@@ -1004,6 +1031,10 @@ export interface components {
             spools: components["schemas"]["AvailableSpool"][];
         };
         Dashboard: {
+            role?: string;
+            paymentOrders?: {
+                [key: string]: string;
+            };
             orders: components["schemas"]["Id"][];
             reviews: components["schemas"]["Id"][];
             payments: components["schemas"]["Id"][];
@@ -1025,6 +1056,7 @@ export interface components {
             state: components["schemas"]["ModelState"];
         };
         Part: {
+            good?: number;
             spoolId?: components["schemas"]["Id"];
             partId: components["schemas"]["Id"];
             quantity: components["schemas"]["Count"];
@@ -1047,6 +1079,18 @@ export interface components {
             grandTotal: components["schemas"]["Money"];
         };
         Offer: {
+            modelId?: components["schemas"]["Id"];
+            orderId?: components["schemas"]["Id"];
+            geometry?: components["schemas"]["Geometry"];
+            machine?: {
+                name?: string;
+                profile?: string;
+                nozzle?: number;
+                size?: number[];
+                stock?: {
+                    [key: string]: number;
+                };
+            };
             estimatedPartyPrice: components["schemas"]["Money"];
             request: components["schemas"]["QuoteRequest"];
             plan: components["schemas"]["BedPlan"];
@@ -1074,6 +1118,7 @@ export interface components {
             deliveryAddress: components["schemas"]["Text"];
         };
         Order: {
+            shipmentId?: string;
             paymentId: components["schemas"]["Id"];
             paymentState: components["schemas"]["PaymentState"];
             paymentUrl?: components["schemas"]["Text"];
@@ -1184,6 +1229,13 @@ export interface components {
             parts: components["schemas"]["Part"][];
         };
         Job: {
+            attempts?: {
+                state?: string;
+                at?: string;
+                reason?: string;
+                good?: number;
+                defective?: number;
+            }[];
             parts?: components["schemas"]["Part"][];
             printerId?: components["schemas"]["Id"];
             id: components["schemas"]["Id"];
@@ -1820,6 +1872,43 @@ export interface operations {
             };
             400: components["responses"]["Problem"];
             401: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
+        };
+    };
+    rejectQuote: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Reason"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Offer"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
             409: components["responses"]["Problem"];
             422: components["responses"]["Problem"];
             429: components["responses"]["Problem"];
@@ -2477,6 +2566,8 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
+                        models?: string[];
+                        quotes?: string[];
                         orders: components["schemas"]["Id"][];
                     };
                 };

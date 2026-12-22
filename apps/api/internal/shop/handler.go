@@ -40,6 +40,7 @@ func Routes() []Route {
 		{"/operator/quotes/{id}", "staff", 200, readQuote},
 		{"/sandbox/confirm", "", 200, confirmSandbox},
 		{"/quote-versions/{id}", "guest", 200, readQuote},
+		{"/operator/quotes/{id}/reject", "staff", 200, reject},
 		{"/operator/quotes/{id}/review", "staff", 200, review},
 		{"/operator/quotes/{id}/versions", "staff", 201, review},
 		{"/operator/reservations", "staff", 201, reserve},

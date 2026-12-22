@@ -18,7 +18,7 @@ import (
 )
 
 func TestOrderLifecycle(t *testing.T) {
-	for _, scenario := range []string{"production", "late", "webhook", "rollback", "overlap", "cancel", "reservation", "reconcile", "missing_event_cancel", "shortage", "stale", "replace", "pause", "expired"} {
+	for _, scenario := range []string{"revision", "reject", "production", "late", "webhook", "rollback", "overlap", "cancel", "reservation", "reconcile", "missing_event_cancel", "shortage", "stale", "replace", "pause", "expired"} {
 		t.Run(scenario, func(t *testing.T) { runOrder(t, scenario) })
 	}
 }
@@ -58,8 +58,42 @@ func runOrder(t *testing.T, scenario string) {
 	quote := post("/quotes", guest, input, 202)
 	q := quote["id"].(string)
 	call("GET", "/quotes/"+q, other, "", "", 404)
+	if scenario == "reject" {
+		if call("GET", "/quotes/"+q, guest, "", "", 200)["geometry"] == nil {
+			t.Fatal("missing snapshot")
+		}
+		post("/operator/quotes/"+q+"/reject", guest, map[string]string{"reason": "size"}, 403)
+		post("/operator/quotes/"+q+"/reject", op, map[string]string{"reason": "size"}, 200)
+		if call("GET", "/quotes/"+q, guest, "", "", 200)["plan"].(map[string]any)["rejection"] != "size" {
+			t.Fatal("missing reason")
+		}
+		post("/quote-versions/"+q+"/accept", guest, map[string]any{}, 409)
+		return
+	}
 	review := map[string]any{"tariffProfileId": tariff, "total": quote["total"], "expiresAt": time.Now().Add(time.Hour), "reason": "test"}
 	post("/operator/quotes/"+q+"/review", op, review, 200)
+	if scenario == "revision" {
+		next := post("/operator/quotes/"+q+"/versions", op, review, 201)
+		old := call("GET", "/quotes/"+q, guest, "", "", 200)
+		if old["state"] != "superseded" || old["plan"].(map[string]any)["successor"] != next["id"] {
+			t.Fatal("missing successor")
+		}
+		post("/quote-versions/"+q+"/accept", guest, map[string]any{}, 409)
+		if _, err := s.db.Exec(ctx, "UPDATE spools SET color='red'"); err != nil {
+			t.Fatal(err)
+		}
+		fresh := call("GET", "/quotes/"+next["id"].(string), guest, "", "", 200)
+		if fresh["plan"].(map[string]any)["colors"].(map[string]any)[spool] != "PLA · black" || fresh["machine"] != nil {
+			t.Fatal("snapshot or scope")
+		}
+		if len(call("GET", "/orders", guest, "", "", 200)["quotes"].([]any)) != 2 || len(call("GET", "/orders", other, "", "", 200)["quotes"].([]any)) != 0 {
+			t.Fatal("quote list isolation")
+		}
+		if fresh["plan"].(map[string]any)["previousTotal"] == nil {
+			t.Fatal("missing previous total")
+		}
+		return
+	}
 	switch scenario {
 	case "stale", "replace", "expired":
 		query := map[string]string{
@@ -127,6 +161,10 @@ func runOrder(t *testing.T, scenario string) {
 		sql("UPDATE reservations SET expires_at=now() WHERE quote_id=$1", q)
 		call("POST", pay, guest, "late", "", 200)
 		got := inspect()
+		dash := call("GET", "/operator/dashboard", op, "", "", 200)
+		if dash["role"] != "administrator" || dash["paymentOrders"].(map[string]any)[pid] != id {
+			t.Fatal("missing payment lookup")
+		}
 		if got["state"] != "manual_review" || len(got["jobs"].([]any)) != 0 {
 			t.Fatal("started late payment")
 		}
@@ -226,6 +264,12 @@ func runOrder(t *testing.T, scenario string) {
 	post(quality, op, map[string]any{"approved": true, "reason": "no checks"}, 422)
 	post(quality, op, check, 200)
 	shipment := admin("shipments", map[string]string{"orderId": id})
+	if inspect()["shipmentId"] != shipment {
+		t.Fatal("missing shipment")
+	}
+	if len(inspect()["jobs"].([]any)[0].(map[string]any)["attempts"].([]any)) != 2 {
+		t.Fatal("missing reprint")
+	}
 	if shipment != admin("shipments", map[string]string{"orderId": id}) {
 		t.Fatal("duplicate shipment")
 	}

@@ -1,0 +1,591 @@
+import { test, expect, type Page } from "@playwright/test";
+async function respectLimit(p: Page) {
+  await p.route("**/api/v1/**", async (route) => {
+    const response = await route.fetch();
+    if (response.status() !== 429) return route.fulfill({ response });
+    await new Promise((resolve) => setTimeout(resolve, 61000));
+    await route.continue();
+  });
+}
+const file = Buffer.from(`solid fixture
+facet normal 0 0 1
+outer loop
+vertex 0 0 0
+vertex 45 0 0
+vertex 0 45 10
+endloop
+endfacet
+endsolid fixture`);
+const upload = (p: Page, buffer = file) =>
+  p.locator("input[type=file]").setInputFiles({
+    name: "Длинное_название_детали_для_проверки_габаритов.stl",
+    mimeType: "application/octet-stream",
+    buffer,
+  });
+async function sizes(p: Page, name: string) {
+  if (await p.locator("canvas").count())
+    await expect(p.locator("canvas[data-ready=true]")).toBeVisible();
+  for (const width of [1440, 390, 320, 900, 901]) {
+    await p.setViewportSize({ width, height: 900 });
+    for (const theme of ["dark", "light"]) {
+      await p.evaluate(() => document.fonts.ready.then(() => true));
+      await p
+        .waitForFunction(
+          () => document.documentElement.scrollWidth <= innerWidth,
+          undefined,
+          { timeout: 2000 },
+        )
+        .catch(() => {});
+      expect
+        .soft(
+          await p.evaluate(() => document.documentElement.scrollWidth),
+          name + " " + theme + " " + width,
+        )
+        .toBeLessThanOrEqual(width);
+      if (width === 1440 || width === 390)
+        await p.screenshot({
+          path: "test-results/screens/" + name + theme + width + ".png",
+          fullPage: true,
+        });
+      await p.locator("header .icon").first().click();
+    }
+  }
+}
+test("file and replacement", async ({ page: p }) => {
+  await respectLimit(p);
+  p.on("pageerror", (e) => console.error(e.message));
+  p.on("response", (r) => {
+    if (r.status() >= 400) console.log(r.status(), r.url());
+  });
+  await p.goto("/");
+  await expect(p.locator("canvas[data-ready=true]")).toBeVisible();
+  const sizesConfirmed = p.getByLabel("Размеры верны");
+  await expect(sizesConfirmed).toBeEnabled({ timeout: 3000 });
+  await sizesConfirmed.check();
+  await expect(sizesConfirmed).toBeChecked();
+  await expect(
+    p.getByRole("button", { name: "Загрузить свою модель" }),
+  ).toBeVisible();
+  await sizes(p, "home");
+  await p.locator("input[type=file]").evaluate((input: HTMLInputElement) => {
+    const dt = new DataTransfer();
+    dt.items.add(new File([new Uint8Array(32 * 1024 * 1024 + 1)], "large.stl"));
+    input.files = dt.files;
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  await expect(p.getByText(/Выберите один STL или 3MF/)).toBeVisible();
+  await upload(p, Buffer.from("broken"));
+  await expect(p.getByText("Отклонено")).toBeVisible();
+  await expect(sizesConfirmed).not.toBeChecked();
+  await upload(p);
+  await expect(p.locator("#confirm")).toBeEnabled();
+  await p.locator("#confirm").click();
+  await expect(p.getByText("Размеры подтверждены")).toBeVisible();
+  await p.reload();
+  await expect(p.locator("#confirm")).toBeChecked();
+  await p.locator("input[type=file]").setInputFiles("tests/face-color.3mf");
+  await expect(p.getByText("Отклонено")).toBeVisible();
+  await expect(p.locator("#confirm")).toBeDisabled();
+  await upload(p);
+  await expect(p.locator("#confirm")).toBeEnabled();
+  await expect(p.locator("#confirm")).not.toBeChecked();
+});
+
+const fill = async (p: Page, values: Record<string, string | undefined>) => {
+  for (const [name, v] of Object.entries(values))
+    await p
+      .locator('[name="' + name + '"]')
+      .first()
+      .fill(v!);
+};
+const click = (p: Page, name: string) =>
+  p.getByRole("button", { name, exact: true }).first().click();
+
+test("retry a lost upload and keep input during a catalog outage", async ({
+  page: p,
+}) => {
+  await respectLimit(p);
+  await p.goto("/");
+  await expect(p.locator("#pick")).toBeVisible();
+  const keys: string[] = [];
+  await p.route("**/api/v1/models", async (route) => {
+    keys.push(route.request().headers()["idempotency-key"]);
+    let result = await route.fetch();
+    if (result.status() === 429) {
+      await new Promise((resolve) => setTimeout(resolve, 61000));
+      result = await route.fetch();
+    }
+    expect(result.status()).toBe(202);
+    if (keys.length === 1) return route.abort();
+    return route.fulfill({ response: result });
+  });
+  await upload(p);
+  await expect(p.locator("main [role=alert]")).toBeVisible();
+  await p.route("**/api/v1/catalog", (route) =>
+    route.fulfill({ status: 503, json: {} }),
+  );
+  await upload(p);
+  await p.waitForURL("**/models/*");
+  expect(keys).toHaveLength(2);
+  expect(keys[0]).toBeTruthy();
+  expect(keys[1]).toBe(keys[0]);
+  await expect(p.getByText(/Приём заказов приостановлен/)).toBeVisible();
+  await p.locator("#copies").fill("7");
+  await expect(
+    p.getByRole("button", { name: "Запросить расчёт" }),
+  ).toBeDisabled();
+  await p.unroute("**/api/v1/catalog");
+  await click(p, "Обновить каталог");
+  await expect(p.getByText(/Приём заказов приостановлен/)).toHaveCount(0);
+  await expect(p.locator("#copies")).toHaveValue("7");
+  await p.goto("/orders");
+  await expect(p.locator('a[href^="/models/"]')).toHaveCount(1);
+});
+async function login(p: Page) {
+  await p.goto("/operator/login");
+  await fill(p, {
+    email: process.env.ADMIN_EMAIL!,
+    password: process.env.ADMIN_PASSWORD!,
+  });
+  await click(p, "Войти");
+  await expect(p.getByRole("heading", { name: "Смена" })).toBeVisible();
+}
+test("pilot", async ({ page: p, browser }) => {
+  test.skip(!process.env.ADMIN_PASSWORD, "Requires isolated test service");
+  const op = await browser.newPage(),
+    other = await browser.newPage();
+  for (const tab of [p, op, other]) {
+    await respectLimit(tab);
+    tab.on("pageerror", (e) => console.error(e.message));
+    tab.on("response", (r) => {
+      if (r.status() >= 400) console.log(r.status(), r.url());
+    });
+  }
+  await login(op);
+  for (const [tab, data] of Object.entries({
+    printers: {
+      name: "Тест " + Date.now(),
+      x: "100",
+      y: "100",
+      z: "100",
+      nozzle: "0.4",
+    },
+    profiles: { name: "PLA " + Date.now(), material: "PLA", nozzle: "0.4" },
+    spools: { material: "PLA", color: "Оранжевый", grams: "1000" },
+    tariffs: {
+      pricePerKilogram: "1000",
+      machineHourlyRate: "100",
+      laborHourlyRate: "120",
+      packaging: "5",
+      minimumPartyPrice: "10",
+      fixedPaymentFee: "0",
+      defectBasisPoints: "1",
+      marginBasisPoints: "10",
+      paymentBasisPoints: "0",
+      taxBasisPoints: "0",
+    },
+  })) {
+    await op.goto("/operator/settings?tab=" + tab);
+    await fill(op, data);
+    await click(op, "Создать");
+    await expect(op.getByText(/Создано/)).toBeVisible();
+  }
+  await p.goto("/");
+  await upload(p);
+  await p.waitForURL("**/models/*", { timeout: 85000 });
+  await p.locator("#confirm").click();
+  await expect(p.getByText("Размеры подтверждены")).toBeVisible();
+  await sizes(p, "model");
+  await p.locator("#copies").fill("6");
+  await click(p, "Запросить расчёт");
+  await fill(p, {
+    Назначение: "Корпус",
+    Условия: "В комнате",
+    Направление: "Москва",
+    Материал: "PLA",
+    email: "test@example.test",
+  });
+  await click(p, "Проверить ответы");
+  await sizes(p, "request");
+  await click(p, "Отправить заявку");
+  await expect(
+    p.getByText("На проверке в мастерской", { exact: true }),
+  ).toBeVisible();
+  const quote = new URL(p.url()).pathname;
+  await other.goto("/");
+  await expect(other.locator("#pick")).toBeVisible();
+  await other.goto(quote);
+  await expect(other.locator("main").getByRole("alert")).toBeVisible();
+  await other.goto("about:blank");
+  await op.goto("/operator" + quote);
+  await fill(op, { reason: "Проверено" });
+  await op.locator("input[type=checkbox]").check();
+  await sizes(op, "review");
+  await click(op, "Выдать предложение");
+  await expect(
+    op.getByText("Цена согласована мастерской", { exact: true }),
+  ).toBeVisible();
+  await p.reload();
+  await expect(p.getByText("К доставке")).toBeVisible();
+  await sizes(p, "offer");
+  await p.getByText("К доставке").click();
+  await fill(p, { recipient: "Тест", deliveryAddress: "Улица 1" });
+  await p.locator("input[type=checkbox]").check();
+  await sizes(p, "checkout");
+  await p.getByRole("button", { name: "Оформить заказ" }).dblclick();
+  await expect(p.getByText("Перейти к тестовой оплате")).toBeVisible();
+  const path = new URL(p.url()).pathname.replace("/payment", "");
+  await sizes(p, "payment");
+  const sandbox = p.waitForEvent("popup");
+  await p.getByText("Перейти к тестовой оплате").click();
+  const provider = await sandbox;
+  await click(provider, "Подтвердить тестовую оплату");
+  await expect(provider.getByText(/оплата подтверждена/)).toBeVisible();
+  await provider.close();
+  await op.goto("/operator" + path);
+  await expect(
+    op.getByText("В очереди", { exact: true }).first(),
+  ).toBeVisible();
+  op.on("dialog", (dialog) => dialog.accept());
+  const link = "/operator" + path;
+  const jobs = await op
+    .locator('a[href*="/jobs/"]')
+    .evaluateAll((a) => a.map((x) => x.getAttribute("href")!));
+  expect(jobs).toHaveLength(2);
+  await sizes(op, "card");
+  for (const [idx, good, bad] of [
+    [0, 3, 1],
+    [1, 2, 0],
+    [0, 1, 0],
+  ]) {
+    await op.goto(jobs[idx]);
+    if (bad || idx) {
+      await op.locator("input[type=checkbox]").check();
+      await click(op, "Назначить стол");
+    }
+    await expect(op.getByText(/Подтверждаю запуск/)).toBeVisible();
+    await op.locator("input[type=checkbox]").check();
+    await click(op, "Зафиксировать запуск");
+    await fill(op, { good: String(good), defective: String(bad) });
+    if (bad) await sizes(op, "job");
+    await click(op, "Завершить попытку");
+    await expect(op.locator("[name=good]")).toHaveCount(0);
+  }
+  await op.goto(link + "/quality");
+  await expect(op.locator("input[type=checkbox]")).toHaveCount(4);
+  for (const input of await op.locator("input[type=checkbox]").all())
+    await input.check();
+  await fill(op, { reason: "Комплект" });
+  await sizes(op, "quality");
+  await click(op, "Подтвердить качество");
+  await op.getByRole("link", { name: "Отправка" }).click();
+  await op.locator("input[type=checkbox]").check();
+  await click(op, "Создать отправление");
+  await expect(op.locator("[name=carrier]")).toBeVisible();
+  await op.reload();
+  const trackingNumber = "WEB-" + Date.now();
+  await fill(op, { carrier: "Тест", trackingNumber });
+  await sizes(op, "shipping");
+  await click(op, "Передать перевозчику");
+  await expect(op.getByText("Тест · " + trackingNumber)).toBeVisible();
+  await p.goto(path);
+  await expect(p.getByText("Тест · " + trackingNumber)).toBeVisible();
+  await fill(op, { reason: "Получено" });
+  await click(op, "Подтвердить получение");
+  await expect(op.getByRole("heading", { name: "Завершено" })).toBeVisible();
+  await p.reload();
+  await expect(p.getByRole("heading", { name: "Завершено" })).toBeVisible();
+  await sizes(p, "completed");
+  await op.goto("/operator/payments?order=" + path.split("/").pop());
+  await fill(op, { reason: "Сверка" });
+  await click(op, "Сверить платёж");
+  await op.locator("input[type=number]").fill("1");
+  await op
+    .locator("form")
+    .last()
+    .locator("[name=reason]")
+    .fill("Частичный возврат");
+  await click(op, "Вернуть сумму");
+  await expect(op.getByText(/Возвращено 1,00/)).toBeVisible();
+  await p.goto("/orders");
+  await expect(p.getByText("Открыть заказ")).toHaveCount(1);
+  await sizes(p, "mine");
+  await p.locator("summary").click();
+  await click(p, "Создать ссылку");
+  const url = await p.getByLabel("Ссылка").inputValue();
+  await other.goto(url);
+  await expect(other.getByText("Открыть заказ")).toHaveCount(1);
+  await other.goto(url);
+  await expect(other.locator("main").getByRole("alert")).toBeVisible();
+  await op.close();
+  await other.close();
+});
+
+test("two meshes and rejection", async ({ browser, page: p }) => {
+  test.skip(!process.env.ADMIN_PASSWORD, "Requires isolated test service");
+  const op = await browser.newPage();
+  await respectLimit(op);
+  await respectLimit(p);
+  await login(op);
+  await op.goto("/operator/settings?tab=spools");
+  await fill(op, { material: "PLA", color: "Синий", grams: "400" });
+  await click(op, "Создать");
+  await expect(op.getByText(/Создано/)).toBeVisible();
+  await p.goto("/");
+  await p.locator("input[type=file]").setInputFiles("tests/pair.3mf");
+  await p.waitForURL("**/models/*");
+  await p.locator("#confirm").click();
+  await expect(p.getByText("Размеры подтверждены")).toBeVisible();
+  await p.getByLabel("Оранжевый", { exact: true }).first().check();
+  await p.getByRole("button", { name: /Часть 2/ }).click();
+  await p.getByLabel("Синий", { exact: true }).first().check();
+  await p.locator("#copies").fill("2");
+  await click(p, "Запросить расчёт");
+  await fill(p, {
+    Назначение: "Пример",
+    Условия: "В комнате",
+    Направление: "Москва",
+    Материал: "PLA",
+    email: "test@example.test",
+  });
+  await click(p, "Проверить ответы");
+  await click(p, "Отправить заявку");
+  await expect(
+    p.getByText("На проверке в мастерской", { exact: true }),
+  ).toBeVisible();
+  await op.goto("/operator" + new URL(p.url()).pathname);
+  await expect(op.getByText(/1 шт. · PLA · Оранжевый/)).toBeVisible();
+  await expect(op.getByText(/2 шт. · PLA · Синий/)).toBeVisible();
+  await op
+    .locator("form")
+    .last()
+    .locator("[name=reason]")
+    .fill("Исправьте стык");
+  op.on("dialog", (d) => d.accept());
+  await click(op, "Отклонить");
+  await expect(op.getByText(/Причина отказа/)).toBeVisible();
+  await p.reload();
+  await expect(p.getByText(/Исправьте стык/)).toBeVisible();
+  await expect(p.getByText("К доставке")).toHaveCount(0);
+  await op.close();
+});
+test("navigation and registries", async ({ page: p }) => {
+  await respectLimit(p);
+  await p.goto("/");
+  await p.locator("#copies").fill("3");
+  const help = p.getByRole("link", { name: "Как это работает" });
+  await help.click();
+  await expect(p.locator("dialog")).toBeVisible();
+  await p.keyboard.press("Escape");
+  await expect(help).toBeFocused();
+  await expect(p.locator("#copies")).toHaveValue("3");
+  for (const name of [
+    "materials",
+    "how-it-works",
+    "resume",
+    "operator/login",
+  ]) {
+    await p.goto("/" + name);
+    await expect(p.locator("h1")).toBeVisible();
+    await sizes(p, name.replace("/", "-"));
+  }
+  if (!process.env.ADMIN_PASSWORD) return;
+  await login(p);
+  for (const name of [
+    "",
+    "/settings",
+    "/quotes",
+    "/orders",
+    "/production",
+    "/payments",
+  ]) {
+    await p.goto("/operator" + name);
+    await expect(p.locator("main .panel").first()).toBeVisible();
+    await sizes(p, "staff" + name.replace("/", "-"));
+  }
+});
+
+test("no WebGL, theme, guest links and logout", async ({
+  page: p,
+  browser,
+}) => {
+  await respectLimit(p);
+  await p.addInitScript(() => {
+    const original = HTMLCanvasElement.prototype.getContext;
+    Object.defineProperty(HTMLCanvasElement.prototype, "getContext", {
+      value: function (type: string, ...args: unknown[]) {
+        if (type.startsWith("webgl")) return null;
+        return Reflect.apply(original, this, [type, ...args]);
+      },
+    });
+  });
+  await p.goto("/");
+  await click(p, "Светлая тема");
+  await upload(p);
+  await expect(p.getByAltText("Вид 1")).toBeVisible();
+  await expect(p.locator("html")).toHaveAttribute("data-theme", "light");
+  await expect(p.locator("#confirm")).toBeEnabled();
+  const model = p.url();
+  await p.goto("/orders");
+  await p.locator("summary").click();
+  await click(p, "Создать ссылку");
+  const url = await p.getByLabel("Ссылка").inputValue();
+  await click(p, "Отозвать все ссылки");
+  await expect(p.getByLabel("Ссылка")).toHaveCount(0);
+  const stranger = await browser.newPage();
+  await respectLimit(stranger);
+  await stranger.goto(url);
+  await expect(stranger.locator("main").getByRole("alert")).toBeVisible();
+  await stranger.close();
+  p.on("dialog", (d) => d.accept());
+  await click(p, "Выйти");
+  await p.waitForURL("**/resume");
+  await p.goto(model);
+  await expect(p.locator("main").getByRole("alert")).toBeVisible();
+});
+
+test("staff permissions", async ({ page: p, browser }) => {
+  test.skip(!process.env.ADMIN_PASSWORD, "Requires isolated test service");
+  await respectLimit(p);
+  await login(p);
+  await p.goto("/operator/settings?tab=staff");
+  const email = "worker" + Date.now() + "@example.test",
+    password = crypto.randomUUID();
+  await fill(p, { email, password });
+  await click(p, "Создать");
+  await expect(p.getByText(/Создано/)).toBeVisible();
+  await expect(p.locator("[name=password]")).toHaveValue("");
+  const worker = await browser.newPage();
+  await respectLimit(worker);
+  await worker.goto("/operator/login");
+  await fill(worker, { email, password });
+  await click(worker, "Войти");
+  await expect(worker.getByRole("heading", { name: "Смена" })).toBeVisible();
+  await worker.goto("/operator/settings");
+  await expect(worker.getByText("Нет доступа")).toBeVisible();
+  const status = await worker.evaluate(
+    async () =>
+      (
+        await fetch("/api/v1/operator/staff", {
+          method: "POST",
+          headers: {
+            "Idempotency-Key": crypto.randomUUID(),
+            "Content-Type": "application/json",
+          },
+          body: "{}",
+        })
+      ).status,
+  );
+  expect(status).toBe(403);
+  await click(worker, "Выйти");
+  await expect(
+    worker.getByRole("heading", { name: "Вход в мастерскую" }),
+  ).toBeVisible();
+  await worker.close();
+});
+
+test("replacement, lost checkout response and deferred payment", async ({
+  page: p,
+  browser,
+}) => {
+  test.skip(
+    !process.env.ADMIN_PASSWORD,
+    "Requires isolated configured test service",
+  );
+  const op = await browser.newPage();
+  await respectLimit(p);
+  await respectLimit(op);
+  await login(op);
+  await p.goto("/");
+  await upload(p);
+  await p.waitForURL("**/models/*");
+  await p.locator("#confirm").click();
+  await click(p, "Запросить расчёт");
+  await fill(p, {
+    Назначение: "Проверка",
+    Условия: "Внутри",
+    Направление: "Москва",
+    Материал: "PLA",
+    email: "retry@example.test",
+  });
+  await click(p, "Проверить ответы");
+  await click(p, "Отправить заявку");
+  await expect(
+    p.getByText("На проверке в мастерской", { exact: true }),
+  ).toBeVisible();
+  const old = new URL(p.url()).pathname;
+  await op.goto("/operator" + old);
+  await fill(op, { reason: "Первое предложение" });
+  await op.locator("input[type=checkbox]").check();
+  await click(op, "Выдать предложение");
+  await expect(
+    op.getByText("Цена согласована мастерской", { exact: true }),
+  ).toBeVisible();
+  await op.locator("input[type=number]").last().fill("400");
+  await fill(op, { reason: "Доставка изменилась" });
+  await op.locator("input[type=checkbox]").check();
+  await click(op, "Заменить предложение");
+  await op.waitForURL((url) => url.pathname !== "/operator" + old);
+  await p.reload();
+  await expect(p.getByText("К доставке")).toHaveCount(0);
+  await p.getByText("Открыть новые условия").click();
+  await p.getByText("К доставке").click();
+  await fill(p, { recipient: "Тест", deliveryAddress: "Улица 2" });
+  await p.locator("input[type=checkbox]").check();
+  await p.route(
+    "**/api/v1/checkout",
+    async (route) => {
+      const res = await route.fetch();
+      if (res.status() === 429) {
+        await new Promise((resolve) => setTimeout(resolve, 61000));
+        expect((await route.fetch()).status()).toBe(201);
+      } else expect(res.status()).toBe(201);
+      await route.abort();
+    },
+    { times: 1 },
+  );
+  await click(p, "Оформить заказ");
+  await expect(p.getByText("Открыть заказ")).toBeVisible();
+  await p.reload();
+  await p.getByText("Открыть заказ").click();
+  await expect(p.getByText("Оплатить")).toBeVisible();
+  const order = new URL(p.url()).pathname;
+  const paymentId = await p.evaluate(async (order) => {
+    const data = await (await fetch("/api/v1" + order)).json();
+    const charge = await fetch("/api/v1/sandbox/payments/" + data.paymentId, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Idempotency-Key": crypto.randomUUID(),
+      },
+      body: JSON.stringify({ deferWebhook: true }),
+    });
+    if (!charge.ok) throw Error("deferred charge");
+    return data.paymentId;
+  }, order);
+  await op.goto("/operator/payments");
+  await op.getByText("Платёж " + paymentId).click();
+  for (let i = 0; i < 2; i++) {
+    await fill(op, { reason: "Проверка" });
+    await click(op, "Сверить платёж");
+    await expect(op.getByText("Готово")).toBeVisible();
+  }
+  await op.goto("/operator" + order);
+  await expect(op.locator('a[href*="/jobs/"]')).toHaveCount(1);
+  await op.getByText("Перенести срок").click();
+  await fill(op, {
+    contact: "test@example.test",
+    shipAt: "2035-02-10T14:00",
+    reason: "Проверка",
+  });
+  await click(op, "Сообщить о переносе");
+  await expect(op.getByText(/Передать до.*2035/)).toBeVisible();
+  await p.reload();
+  await expect(p.getByText(/Передать до.*2035/)).toBeVisible();
+  await p.getByText("Отмена заказа").click();
+  await fill(p, { reason: "Отмена тестового заказа" });
+  p.on("dialog", (d) => d.accept());
+  await click(p, "Отменить заказ");
+  await expect(p.getByRole("heading", { name: "Отменено" })).toBeVisible();
+  await op.close();
+});
