@@ -29,3 +29,6 @@ Desktop.ini
 .DS_Store
 
 node_modules/
+
+/3DModels/
+*.[sS][tT][lL]
