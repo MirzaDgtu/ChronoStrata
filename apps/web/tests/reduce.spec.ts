@@ -93,11 +93,27 @@ test("download STL with edited print dimensions", async ({ page }) => {
     .click({ timeout: 5000 });
   await page.getByLabel("X, мм").fill("20");
   await page.getByRole("button", { name: "Применить" }).click();
-  const button = page.getByRole("button", { name: "Скачать STL", exact: true });
-  for (const width of [1440, 390, 320]) {
+  const head = page.locator(".stage-head");
+  const button = head.getByRole("button", {
+    name: "Сохранить STL",
+    exact: true,
+  });
+  for (const width of [
+    1440, 1131, 1130, 901, 900, 691, 690, 401, 400, 390, 320,
+  ]) {
     await page.setViewportSize({ width, height: 900 });
     for (let i = 0; i < 2; i++) {
       await expect(button).toBeVisible({ timeout: 3000 });
+      const upload = (await head.locator("#pick").boundingBox())!;
+      const save = (await button.boundingBox())!;
+      expect(save.y).toBeCloseTo(upload.y);
+      expect(save.x).toBeGreaterThan(upload.x + upload.width);
+      expect(
+        await head.evaluate((el) => el.scrollWidth <= el.clientWidth),
+      ).toBe(true);
+      expect(
+        await head.locator(".file strong").evaluate((el) => el.clientWidth),
+      ).toBeGreaterThan(30);
       expect(
         await page.evaluate(
           () => document.documentElement.scrollWidth <= innerWidth,

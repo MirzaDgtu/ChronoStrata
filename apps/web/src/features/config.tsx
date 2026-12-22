@@ -413,18 +413,36 @@ function Editor({
                   e.target.value = "";
                 }}
               />
-              <button
-                disabled={a.busy}
-                className="outlined"
-                id="pick"
-                onClick={() => file.current?.click()}
-              >
-                <Upload />
-                Загрузить
-                <span>
-                  {m?.state === "rejected" ? " исправленный файл" : " модель"}
-                </span>
-              </button>
+              <div className="file-actions">
+                <button
+                  disabled={a.busy}
+                  className="outlined"
+                  id="pick"
+                  onClick={() => file.current?.click()}
+                >
+                  <Upload />
+                  Загрузить
+                  <span>
+                    {m?.state === "rejected" ? " исправленный файл" : " модель"}
+                  </span>
+                </button>
+                {(m?.geometry?.positionsF32 ||
+                  m?.geometry?.positions?.length) &&
+                filtered.length > 0 ? (
+                  <button
+                    className="outlined"
+                    title="Выбранные части в размерах печати, без цвета и повторов"
+                    disabled={a.busy}
+                    onClick={() =>
+                      a.run(async () => {
+                        if (m.geometry) saveModel(name, m.geometry, filtered);
+                      })
+                    }
+                  >
+                    <Download /> Сохранить STL
+                  </button>
+                ) : null}
+              </div>
             </div>
             {mesh && (
               <PaintTools
@@ -505,25 +523,6 @@ function Editor({
               {!original && assigned.some((s) => !s) && (
                 <small>Для частей без катушки показан серый цвет.</small>
               )}
-              {(m.geometry?.positionsF32 || m.geometry?.positions?.length) &&
-              filtered.length > 0 ? (
-                <>
-                  <button
-                    className="outlined"
-                    disabled={a.busy}
-                    onClick={() =>
-                      a.run(async () => {
-                        if (m.geometry) saveModel(name, m.geometry, filtered);
-                      })
-                    }
-                  >
-                    <Download /> Скачать STL
-                  </button>
-                  <small>
-                    Выбранные части в размерах печати, без цвета и повторов.
-                  </small>
-                </>
-              ) : null}
             </div>
           )}
           <div className="dimensions">

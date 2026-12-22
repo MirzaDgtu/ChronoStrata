@@ -517,6 +517,18 @@ input:user-invalid + .field-error,
   }
 }
 
+.file-actions {
+  display: flex;
+  gap: 8px;
+}
+@media (max-width: 400px) {
+  .file-actions:has(button + button) button {
+    padding-inline: 7px;
+  }
+  .file-actions:has(button + button) svg {
+    display: none;
+  }
+}
 .color-preview {
   display: grid;
   justify-items: center;
