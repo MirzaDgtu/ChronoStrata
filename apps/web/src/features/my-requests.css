@@ -78,7 +78,7 @@
   place-items: center;
   width: 60px;
   height: 60px;
-  background: #19262e;
+  background: var(--raised, #edf0f4);
   border: 1px solid var(--line);
   border-radius: 12px;
   color: var(--accent);
@@ -86,6 +86,13 @@
 .request-thumbnail img {
   width: 52px;
   height: 52px;
+  filter: drop-shadow(0 3px 3px #0004);
+}
+.request-thumbnail:has(.wireframe) {
+  background: #19262e;
+}
+.request-thumbnail .wireframe {
+  filter: none;
   mix-blend-mode: screen;
 }
 .request-thumbnail svg {

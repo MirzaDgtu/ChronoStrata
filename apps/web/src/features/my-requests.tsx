@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   ArrowRight,
   Box,
@@ -45,13 +45,19 @@ function batch(q: Offer) {
   };
 }
 
+function frontView(quote?: Offer) {
+  // The geometry parser emits XY (top), XZ (front), then YZ (side).
+  const views = quote?.geometry?.views;
+  return views?.[1] || views?.[0];
+}
+
 function quoteRow(q: Offer) {
   const { colors, description } = batch(q);
   const offered = q.state === "offered";
   const preliminary = ["pending_operator", "draft"].includes(q.state);
   return {
     id: q.id,
-    view: q.geometry?.views?.[0],
+    quote: q,
     colors,
     description,
     state: offered ? "Предложение готово" : status(q.state),
@@ -73,7 +79,7 @@ function orderRow(o: Order, quote?: Offer) {
   const closed = ["completed", "cancelled", "shipped"].includes(o.state);
   return {
     id: o.id,
-    view: quote?.geometry?.views?.[0],
+    quote,
     description: [
       quote && batch(quote).description,
       !pay &&
@@ -95,22 +101,59 @@ function orderRow(o: Order, quote?: Offer) {
   };
 }
 
-function RequestRow({ item }: { item: ReturnType<typeof orderRow> }) {
+function ModelThumbnail({ quote }: { quote?: Offer }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const [snapshot, setSnapshot] = useState<{ quote: Offer; src?: string }>();
   const [failed, setFailed] = useState<string>();
+  const model = quote?.geometry;
+  const hasMesh = !!(model?.positions?.length || model?.positionsF32);
+  useEffect(() => {
+    if (!quote || !hasMesh) return;
+    let cancelled = false;
+    const observer = new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting) return;
+      observer.disconnect();
+      import("./thumbnail")
+        .then(({ thumbnail }) => {
+          if (cancelled) return;
+          setSnapshot({ quote, src: thumbnail(quote) });
+        })
+        .catch(() => {
+          if (!cancelled) setSnapshot({ quote });
+        });
+    });
+    observer.observe(ref.current!);
+    return () => {
+      cancelled = true;
+      observer.disconnect();
+    };
+  }, [quote, hasMesh]);
+  const preview =
+    snapshot && snapshot.quote === quote ? snapshot.src : undefined;
+  const view =
+    !hasMesh || snapshot?.quote === quote ? frontView(quote) : undefined;
+  const src = preview || (view && "data:image/png;base64," + view);
+  return (
+    <span className="request-thumbnail" ref={ref} aria-hidden="true">
+      {src && src !== failed ? (
+        <img
+          className={preview ? "solid" : "wireframe"}
+          loading="lazy"
+          alt=""
+          src={src}
+          onError={() => setFailed(src)}
+        />
+      ) : (
+        <Box />
+      )}
+    </span>
+  );
+}
+
+function RequestRow({ item }: { item: ReturnType<typeof orderRow> }) {
   return (
     <article className="request-row">
-      <span className="request-thumbnail" aria-hidden="true">
-        {item.view && item.view !== failed ? (
-          <img
-            loading="lazy"
-            alt=""
-            src={"data:image/png;base64," + item.view}
-            onError={() => setFailed(item.view)}
-          />
-        ) : (
-          <Box />
-        )}
-      </span>
+      <ModelThumbnail quote={item.quote} />
       <div>
         <h3>{short(item.id)}</h3>
         <small>{item.description}</small>
