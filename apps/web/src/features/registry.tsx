@@ -1,6 +1,6 @@
 "use client";
 import { useState, type ReactNode } from "react";
-import { get } from "@/shared/api";
+import { ApiError, get } from "@/shared/api";
 import {
   status,
   short,
@@ -11,7 +11,7 @@ import {
   type S,
 } from "@/shared/core";
 import { Title, useRead, go } from "@/shared/ui";
-import { Access } from "./access";
+import { MyRequests } from "./my-requests";
 import { Payments } from "./payment";
 async function group<T>(
   ids: string[],
@@ -69,7 +69,12 @@ export function Registry({ mode = "guest" }: { mode?: keyof typeof titles }) {
   const { data, info, refresh } = useRead(async () => {
     const errors: string[] = [];
     const d = staff ? await get("/operator/dashboard") : undefined,
-      g = staff ? undefined : await get("/orders");
+      g = staff
+        ? undefined
+        : await get("/orders").catch((error) => {
+            if (error instanceof ApiError && error.status === 401) return null;
+            throw error;
+          });
     const quotes = await group<Offer>(
       shift || !staff || mode === "quotes" ? d?.reviews || g?.quotes || [] : [],
       (id) => get(staff ? "/operator/quotes/{id}" : "/quotes/{id}", id),
@@ -93,16 +98,37 @@ export function Registry({ mode = "guest" }: { mode?: keyof typeof titles }) {
       at: new Date().toISOString(),
     };
   });
+  if (!staff)
+    return (
+      <>
+        <Title
+          extra={
+            data?.g && (
+              <button className="outlined" onClick={refresh}>
+                Обновить
+              </button>
+            )
+          }
+        >
+          {titles.guest}
+        </Title>
+        {info}
+        {data && (
+          <MyRequests
+            orders={data.orders}
+            quotes={data.quotes}
+            models={data.g?.models ?? []}
+            signedIn={!!data.g}
+            errors={data.errors}
+            at={data.at}
+          />
+        )}
+      </>
+    );
   return (
     <>
-      <Title back={staff ? "/operator" : "/"}>{titles[mode]}</Title>
+      <Title back="/operator">{titles[mode]}</Title>
       {info}
-      {info && !staff && (
-        <p>
-          Начните с <a href="/">первой модели</a> или откройте одноразовую
-          ссылку из действующей сессии.
-        </p>
-      )}
       {data && (
         <div className="stack">
           <div className="line">
@@ -139,18 +165,6 @@ export function Registry({ mode = "guest" }: { mode?: keyof typeof titles }) {
             />
           )}
           {shift && data.d && <Activity d={data.d} />}
-          {!staff && (
-            <section className="panel">
-              <h2>Модели</h2>
-              {data.g?.models?.map((id) => (
-                <a key={id} href={"/models/" + id}>
-                  Продолжить {short(id)}
-                </a>
-              ))}
-              <a href="/">Загрузить модель</a>
-              <Access />
-            </section>
-          )}
         </div>
       )}
     </>
@@ -250,7 +264,7 @@ function Lists({
           </button>
         )}
       </div>
-      {["guest", "shift", "quotes"].includes(mode) && (
+      {["shift", "quotes"].includes(mode) && (
         <>
           <h2>Расчёты</h2>
           <select
@@ -370,10 +384,6 @@ function Lists({
                 ),
               )
               .map((o) => {
-                const pay =
-                  !root &&
-                  o.state === "awaiting_payment" &&
-                  o.paymentState === "pending";
                 return [
                   short(o.id),
                   status(o.state),
@@ -383,11 +393,8 @@ function Lists({
                   !["completed", "shipped", "cancelled"].includes(o.state)
                     ? "Просрочено "
                     : "") + date(o.shipAt),
-                  <a
-                    key={o.id}
-                    href={root + "/orders/" + o.id + (pay ? "/payment" : "")}
-                  >
-                    {pay ? "Оплатить" : "Открыть заказ"}
+                  <a key={o.id} href={root + "/orders/" + o.id}>
+                    Открыть заказ
                   </a>,
                 ];
               })}

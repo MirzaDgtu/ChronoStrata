@@ -32,6 +32,14 @@ export const guest = () =>
     opening = undefined;
   }));
 const retries = new Map<string, ReturnType<typeof operation>>();
+export class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
 async function send(path: string, method: string, id: string, body?: unknown) {
   const url = path.replace("{id}", encodeURIComponent(id));
   const bytes = body instanceof ArrayBuffer ? body : JSON.stringify(body);
@@ -59,7 +67,8 @@ async function send(path: string, method: string, id: string, body?: unknown) {
   if (repeatable && response.status < 500 && response.status !== 429)
     retries.delete(url);
   if (!response.ok)
-    throw Error(
+    throw new ApiError(
+      response.status,
       errors[response.status] ||
         "Ответ не получен. Обновите состояние перед повтором.",
     );
