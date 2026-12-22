@@ -99,6 +99,10 @@ components:
       properties:
         parts: { type: array, items: { $ref: '#/components/schemas/GeometryPart' } }
         positions: { type: array, items: { type: number } }
+        positionsF32:
+          type: string
+          contentEncoding: base64
+          description: For detailed single-part binary STL, little-endian float32 XYZ triples in triangle order instead of positions.
         views: { type: array, items: { type: string, contentEncoding: base64 } }
         warnings: { type: array, items: { $ref: '#/components/schemas/Text' } }
     BedPlan:
@@ -178,6 +182,20 @@ components:
         spoolId: { $ref: '#/components/schemas/Id' }
         partId: { $ref: '#/components/schemas/Id' }
         quantity: { $ref: '#/components/schemas/Count' }
+    FacePaint:
+      type: object
+      required: [spools, faces]
+      properties:
+        spools:
+          type: array
+          minItems: 1
+          maxItems: 3
+          uniqueItems: true
+          items: { $ref: '#/components/schemas/Id' }
+        faces:
+          type: string
+          contentEncoding: base64
+          description: One byte per triangle in mesh order. Zero selects the base spool, 1 through 3 select additional spools.
     QuotePart:
       allOf:
         - $ref: '#/components/schemas/Part'
@@ -185,6 +203,7 @@ components:
           required: [spoolId]
           properties:
             spoolId: { $ref: '#/components/schemas/Id' }
+            paint: { $ref: '#/components/schemas/FacePaint' }
             sizeMm:
               description: Requested print dimensions along X, Y and Z in mm. Defaults to the original part dimensions.
               type: array
@@ -1466,12 +1485,15 @@ paths:
   /operator/orders/{id}/model:
     get:
       operationId: exportPart
-      summary: Download a paid part as binary STL
+      summary: Download a paid part as binary STL or 3MF with triangle materials
       description: Regenerated from the accepted mesh without toolpaths or printer settings.
       security: [{ Staff: [] }]
       x-role: operator
       parameters:
         - $ref: '#/components/parameters/Id'
+        - name: format
+          in: query
+          schema: { type: string, enum: [stl, 3mf], default: stl }
         - name: partId
           in: query
           required: true
@@ -1480,6 +1502,8 @@ paths:
         '200':
           description: Millimeter coordinates
           content:
+            model/3mf:
+              schema: { type: string, format: binary }
             model/stl:
               schema: { type: string, format: binary }
         '400': { $ref: '#/components/responses/Problem' }

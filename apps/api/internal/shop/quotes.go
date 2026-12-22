@@ -13,10 +13,11 @@ import (
 )
 
 type part struct {
-	ID       string    `json:"partId"`
-	Quantity int       `json:"quantity"`
-	Spool    string    `json:"spoolId,omitempty"`
-	Size     []float64 `json:"sizeMm,omitempty"`
+	Paint    *geometry.Paint `json:"paint,omitempty"`
+	ID       string          `json:"partId"`
+	Quantity int             `json:"quantity"`
+	Spool    string          `json:"spoolId,omitempty"`
+	Size     []float64       `json:"sizeMm,omitempty"`
 }
 type quoteRequest struct {
 	Model        string `json:"modelVersionId"`
@@ -84,8 +85,10 @@ func confirm(r *request) (any, error) {
 func layout(input quoteRequest, parts []geometry.Part, bed [3]int) (plan, error) {
 	p := plan{Slicer: "test-grid-v1", Materials: map[string]int64{}, PerPiece: map[string]int64{}}
 	sizes := map[string][3]float64{}
+	faces := map[string]int{}
 	for _, item := range parts {
 		sizes[item.ID] = item.Size
+		faces[item.ID] = item.Count / 3
 	}
 	seen := map[string]bool{}
 	for _, item := range input.Parts {
@@ -114,7 +117,14 @@ func layout(input quoteRequest, parts []geometry.Part, bed [3]int) (plan, error)
 			return plan{}, conflict
 		}
 		mg := int64(math.Ceil(float64(x)*float64(y)*float64(z)*0.31)) * int64(item.Quantity)
-		p.Materials[item.Spool] += mg
+		amounts, err := item.filament(mg/int64(item.Quantity), faces[item.ID])
+		if err != nil {
+			return plan{}, err
+		}
+		for id, amount := range amounts {
+			p.Materials[id] += amount * int64(item.Quantity)
+		}
+		item.Paint = nil // already stored in the quote input
 		p.PerPiece[item.ID] = mg / int64(item.Quantity)
 		p.Seconds += (mg + 4) / 5
 		for n := item.Quantity; n > 0; n -= capacity {
@@ -168,15 +178,27 @@ func createQuote(r *request) (any, error) {
 	colors := map[string]string{}
 	var material string
 	for _, part := range in.Parts {
-		var mat, color string
-		if err = r.row("SELECT material,color FROM spools WHERE id=$1 AND active", part.Spool).Scan(&mat, &color); err != nil {
-			return nil, err
+		ids := []string{part.Spool}
+		if part.Paint != nil {
+			if len(in.Parts) != 1 || len(m.Parts) != 1 {
+				return nil, invalid
+			}
+			if _, err := part.filament(1, m.Parts[0].Count/3); err != nil {
+				return nil, err
+			}
+			ids = append(ids, part.Paint.Spools...)
 		}
-		if material != "" && mat != material {
-			return nil, conflict
+		for _, spool := range ids {
+			var mat, color string
+			if err = r.row("SELECT material,color FROM spools WHERE id=$1 AND active", spool).Scan(&mat, &color); err != nil {
+				return nil, err
+			}
+			if material != "" && mat != material {
+				return nil, conflict
+			}
+			colors[spool] = mat + " · " + color
+			material = mat
 		}
-		colors[part.Spool] = mat + " · " + color
-		material = mat
 	}
 	rows, err := r.tx.Query(r.ctx, `SELECT p.id,pr.id,p.build_x_mm,p.build_y_mm,p.build_z_mm,
  greatest(now()+interval '20 minutes',coalesce(max(b.ends_at),now()))

@@ -810,3 +810,208 @@ test("replacement, lost checkout response and deferred payment", async ({
   await expect(p.getByRole("heading", { name: "Отменено" })).toBeVisible();
   await op.close();
 });
+
+test("original colors and print choices stay independent", async ({
+  page: p,
+}) => {
+  const spools = ["Оранжевый", "Белый"].map((color) => ({
+    id: crypto.randomUUID(),
+    material: "PLA",
+    color,
+  }));
+  await p.route("**/api/v1/catalog", (route) =>
+    route.fulfill({ json: { spools } }),
+  );
+  await p.goto("/");
+  await p.locator("input[type=file]").setInputFiles("tests/pair.3mf");
+  await p.waitForURL("**/models/*");
+  await expect(p.locator("canvas[data-ready=true]")).toBeVisible();
+  const original = p.getByRole("button", { name: "Оригинал", exact: true });
+  const print = p.getByRole("button", {
+    name: "Результат печати",
+    exact: true,
+  });
+  await expect(original).toHaveAttribute("aria-pressed", "true", {
+    timeout: 3000,
+  });
+  await expect(p.getByText("#3365ce", { exact: true })).toBeVisible();
+  const canvas = p.locator("canvas");
+  const rect = await canvas.boundingBox();
+  if (!rect) throw Error("No model canvas");
+  // Project the centre of the right-hand triangle in tests/pair.3mf.
+  const offset = Math.min(rect.width * 0.64, rect.height * 0.79) * 0.16;
+  await canvas.click({
+    position: { x: rect.width / 2 + offset, y: rect.height / 2 + offset },
+  });
+  await expect(p.getByRole("button", { name: /Часть 2/ })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await p.getByRole("radio", { name: "Белый" }).check();
+  await expect(print).toHaveAttribute("aria-pressed", "true");
+  await original.click();
+  await expect(p.getByRole("radio", { name: "Белый" })).toBeChecked();
+  await print.click();
+  await p.getByRole("button", { name: /Часть 1/ }).click();
+  await expect(p.getByRole("radio", { name: "Оранжевый" })).toBeChecked();
+  await upload(p);
+  await expect(p.getByText(/В файле нет цвета/)).toBeVisible();
+  await expect(original).toHaveAttribute("aria-pressed", "true");
+});
+
+test("brush only paints the visible face and undo restores the base", async ({
+  page: p,
+}) => {
+  const spools = ["Оранжевый", "Синий"].map((color) => ({
+    id: crypto.randomUUID(),
+    material: "PLA",
+    color,
+  }));
+  await p.route("**/api/v1/catalog", (route) =>
+    route.fulfill({ json: { spools } }),
+  );
+  await p.goto("/");
+  // Two parallel triangles. At the centre of the canvas the upper one hides the lower one.
+  const mesh = Buffer.alloc(184);
+  mesh.writeUInt32LE(2, 80);
+  for (const z of [0, 1]) {
+    [-30, -30, z, 30, -30, z, 0, 30, z].forEach((x, i) =>
+      mesh.writeFloatLE(x, 96 + z * 50 + i * 4),
+    );
+  }
+  await upload(p, mesh);
+  await p.waitForURL("**/models/*");
+  const panel = p.locator(".paint-panel");
+  await expect(p.locator("canvas[data-ready=true]")).toBeVisible();
+  await p.getByRole("button", { name: "Развернуть", exact: true }).click();
+  await expect(p.locator(":fullscreen .paint-panel")).toBeVisible({
+    timeout: 3000,
+  });
+  await panel.getByRole("button", { name: "Палитра и размер кисти" }).click();
+  await panel
+    .getByRole("group", { name: "Цвет кисти" })
+    .getByRole("button", { name: "Синий" })
+    .click();
+  const canvas = p.locator("canvas");
+  for (let i = 0; i < 16; i++) await canvas.press("+");
+  await expect(p.locator(".zoom-level")).toHaveText("16×");
+  await panel.getByRole("button", { name: "Перемещение", exact: true }).click();
+  const box = await canvas.boundingBox();
+  if (!box) throw Error("No canvas");
+  await p.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await p.mouse.down();
+  await p.mouse.move(box.x + box.width / 2 + 30, box.y + box.height / 2);
+  await p.mouse.up();
+  await panel.getByRole("button", { name: "Кисть", exact: true }).click();
+  await canvas.click();
+  await expect(panel).toContainText("2 из 4");
+  const faces = await p.evaluate(() => {
+    for (let i = 0; i < sessionStorage.length; i++) {
+      const raw = sessionStorage.getItem(sessionStorage.key(i)!)!;
+      if (raw.includes('"paint"'))
+        return Array.from(atob(JSON.parse(raw).parts[0].paint.faces), (x) =>
+          x.charCodeAt(0),
+        );
+    }
+  });
+  expect(faces).toEqual([0, 1]);
+  await panel.getByRole("button", { name: "Ластик" }).click();
+  await p.locator("canvas").click();
+  await expect(panel).toContainText("1 из 4");
+  await panel.getByRole("button", { name: "Отменить" }).click();
+  await expect(panel).toContainText("2 из 4");
+  await panel.getByRole("button", { name: "Отменить" }).click();
+  await expect(panel).toContainText("1 из 4");
+});
+
+test("production shows paint slots and separate 3MF and STL downloads", async ({
+  page: p,
+}) => {
+  const id = crypto.randomUUID(),
+    job = crypto.randomUUID(),
+    partId = crypto.randomUUID(),
+    quoteVersionId = crypto.randomUUID();
+  const part = {
+    partId,
+    quantity: 1,
+    spoolId: "orange",
+    paint: { spools: ["blue"], faces: "AAEAAQ==" },
+  };
+  await p.route("**/api/v1/operator/orders/" + id, (r) =>
+    r.fulfill({
+      json: {
+        id,
+        quoteVersionId,
+        shipAt: new Date().toISOString(),
+        total: { currency: "RUB", grandTotal: 12000 },
+        paymentState: "succeeded",
+        state: "queued",
+        history: [],
+        jobs: [
+          {
+            id: job,
+            state: "queued",
+            printerId: crypto.randomUUID(),
+            parts: [part],
+          },
+        ],
+      },
+    }),
+  );
+  await p.route("**/api/v1/operator/quotes/" + quoteVersionId, (r) =>
+    r.fulfill({
+      json: {
+        modelVersionId: crypto.randomUUID(),
+        request: { parts: [part] },
+        plan: { colors: { orange: "PLA · Оранжевый", blue: "PLA · Синий" } },
+        geometry: {
+          parts: [{ partId, start: 0, count: 12, sizeMm: [10, 10, 10] }],
+          positions: [
+            0, 0, 0, 10, 0, 0, 0, 10, 0, 0, 0, 0, 0, 0, 10, 10, 0, 0, 0, 0, 0,
+            0, 10, 0, 0, 0, 10, 10, 0, 0, 0, 0, 10, 0, 10, 0,
+          ],
+        },
+      },
+    }),
+  );
+  await p.goto("/operator/orders/" + id + "/jobs/" + job);
+  await expect(p.getByText(/2. PLA · Синий/)).toBeVisible();
+  await expect(p.locator('a[download="part.3mf"]')).toHaveAttribute(
+    "href",
+    "/api/v1/operator/orders/" + id + "/model?partId=" + partId + "&format=3mf",
+  );
+  await expect(p.locator('a[download="part.stl"]')).toHaveAttribute(
+    "href",
+    "/api/v1/operator/orders/" + id + "/model?partId=" + partId,
+  );
+  await sizes(p, "paint-job");
+});
+
+test("pending model shows loading until processing finishes", async ({
+  page: p,
+}) => {
+  const id = crypto.randomUUID(),
+    versionId = crypto.randomUUID();
+  let state = "uploaded";
+  await p.route("**/api/v1/catalog", (route) =>
+    route.fulfill({ json: { spools: [] } }),
+  );
+  await p.route("**/api/v1/models/" + id, (route) =>
+    route.fulfill({ json: { id, versionId, state } }),
+  );
+  await p.goto("/models/" + id);
+  const status = p.locator(".stage [role=status]");
+  await expect(status).toHaveText("Загружаем модель…", { timeout: 3000 });
+  await expect(p.getByText("Просмотр недоступен")).toHaveCount(0);
+  state = "processing";
+  await p.getByRole("button", { name: "Обновить модель" }).click();
+  await expect(p.getByText("Проверяем модель", { exact: true })).toBeVisible();
+  await expect(status).toHaveText("Загружаем модель…");
+  await sizes(p, "model-loading");
+  state = "rejected";
+  await p.getByRole("button", { name: "Обновить модель" }).click();
+  await expect(p.getByText("Просмотр недоступен")).toBeVisible({
+    timeout: 5000,
+  });
+  await expect(status).toHaveCount(0);
+});

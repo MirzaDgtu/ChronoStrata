@@ -93,6 +93,13 @@ function RequestForm({
   const material = selected(parts[0])?.material ?? "";
   const available =
     valid(parts) &&
+    parts.every(
+      (p) =>
+        !p.paint ||
+        p.paint.spools.every((id) =>
+          spools.some((s) => s.id === id && s.material === material),
+        ),
+    ) &&
     !!material &&
     parts.every((p) => selected(p)?.material === material);
   function choose(material: string, part?: Part, spool?: Spool) {
@@ -311,6 +318,7 @@ function RequestForm({
               Материал
               <select
                 value={material}
+                disabled={!!parts[0]?.paint}
                 required
                 onChange={(e) => choose(e.target.value)}
               >
@@ -344,30 +352,46 @@ function RequestForm({
                   {parts.length > 1 ? "Деталь " + (i + 1) + " · " : ""}
                   {formatSize(size)} мм · {p.quantity} шт.
                 </h3>
-                <p className="muted">Цвет детали</p>
-                <div
-                  role="group"
-                  aria-label={"Цвет детали " + (i + 1)}
-                  className="quote-colors"
-                >
-                  {colorsFor(spools, material, current).map((s) => (
-                    <button
-                      className="outlined"
-                      type="button"
-                      key={s.id}
-                      aria-pressed={current?.id === s.id}
-                      onClick={() => choose(material, p, s)}
-                    >
-                      <span
-                        aria-hidden="true"
-                        style={{ backgroundColor: tint(s.color) }}
+                {p.paint ? (
+                  <p>
+                    Основа · {current?.color}. Раскраска ·{" "}
+                    {p.paint.spools
+                      .map(
+                        (id) =>
+                          spools.find((s) => s.id === id)?.color ??
+                          "Катушка недоступна",
+                      )
+                      .join(", ")}
+                    . Изменить цвета можно в конфигураторе.
+                  </p>
+                ) : (
+                  <p className="muted">Цвет детали</p>
+                )}
+                {!p.paint && (
+                  <div
+                    role="group"
+                    aria-label={"Цвет детали " + (i + 1)}
+                    className="quote-colors"
+                  >
+                    {colorsFor(spools, material, current).map((s) => (
+                      <button
+                        className="outlined"
+                        type="button"
+                        key={s.id}
+                        aria-pressed={current?.id === s.id}
+                        onClick={() => choose(material, p, s)}
                       >
-                        {current?.id === s.id ? "✓" : ""}
-                      </span>
-                      {s.color}
-                    </button>
-                  ))}
-                </div>
+                        <span
+                          aria-hidden="true"
+                          style={{ backgroundColor: tint(s.color) }}
+                        >
+                          {current?.id === s.id ? "✓" : ""}
+                        </span>
+                        {s.color}
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
             );
           })}

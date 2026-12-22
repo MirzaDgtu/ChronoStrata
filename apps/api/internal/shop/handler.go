@@ -122,8 +122,12 @@ func (op Route) Execute(pool *pgxpool.Pool, req *http.Request, user, role string
 		}
 		r.id = id.String()
 	}
-	body, err := io.ReadAll(io.LimitReader(req.Body, 65537))
-	if err != nil || len(body) > 65536 {
+	limit := 65536
+	if op.Path == "/quotes" {
+		limit += 4 * ((500_000 + 2) / 3)
+	}
+	body, err := io.ReadAll(io.LimitReader(req.Body, int64(limit+1)))
+	if err != nil || len(body) > limit {
 		return nil, 400
 	}
 	if op.Path == "/payments/webhook" {

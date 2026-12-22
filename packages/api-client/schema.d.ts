@@ -740,7 +740,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Download a paid part as binary STL
+         * Download a paid part as binary STL or 3MF with triangle materials
          * @description Regenerated from the accepted mesh without toolpaths or printer settings.
          */
         get: operations["exportPart"];
@@ -988,6 +988,8 @@ export interface components {
         Geometry: {
             parts?: components["schemas"]["GeometryPart"][];
             positions?: number[];
+            /** @description For detailed single-part binary STL, little-endian float32 XYZ triples in triangle order instead of positions. */
+            positionsF32?: string;
             views?: string[];
             warnings?: components["schemas"]["Text"][];
         };
@@ -1061,8 +1063,14 @@ export interface components {
             partId: components["schemas"]["Id"];
             quantity: components["schemas"]["Count"];
         };
+        FacePaint: {
+            spools: components["schemas"]["Id"][];
+            /** @description One byte per triangle in mesh order. Zero selects the base spool, 1 through 3 select additional spools. */
+            faces: string;
+        };
         QuotePart: components["schemas"]["Part"] & {
             spoolId: components["schemas"]["Id"];
+            paint?: components["schemas"]["FacePaint"];
             /** @description Requested print dimensions along X, Y and Z in mm. Defaults to the original part dimensions. */
             sizeMm?: number[];
         };
@@ -2585,6 +2593,7 @@ export interface operations {
     exportPart: {
         parameters: {
             query: {
+                format?: "stl" | "3mf";
                 partId: components["schemas"]["Id"];
             };
             header?: never;
@@ -2601,6 +2610,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    "model/3mf": ArrayBuffer;
                     "model/stl": ArrayBuffer;
                 };
             };

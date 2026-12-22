@@ -31,7 +31,8 @@ async function proxy(req: NextRequest) {
   if (token) headers.set("Authorization", "Bearer " + token);
   const query = path.endsWith("/model")
     ? "?partId=" +
-      encodeURIComponent(req.nextUrl.searchParams.get("partId") || "")
+      encodeURIComponent(req.nextUrl.searchParams.get("partId") || "") +
+      (req.nextUrl.searchParams.get("format") === "3mf" ? "&format=3mf" : "")
     : "";
   try {
     const body = method === "POST" ? await req.arrayBuffer() : undefined;

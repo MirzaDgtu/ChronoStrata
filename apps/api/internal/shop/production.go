@@ -3,6 +3,8 @@ package shop
 import (
 	"encoding/json"
 	"github.com/google/uuid"
+	"maps"
+	"slices"
 	"time"
 )
 
@@ -129,20 +131,33 @@ func attempt(r *request) (any, error) {
 }
 
 func consumeReprint(r *request, quoteID, partID string, remaining int) error {
-	var spool string
+	var item part
 	var unit int64
-	if err := r.row(`SELECT i.requirements->>'spoolId',(q.output_snapshot->'milligramsPerPiece'->>i.part_key)::bigint
-	FROM quote_items i JOIN quotes q ON q.id=i.quote_id WHERE q.id=$1 AND i.part_key=$2`, quoteID, partID).Scan(&spool, &unit); err != nil {
+	if err := r.row(`SELECT i.requirements,(q.output_snapshot->'milligramsPerPiece'->>i.part_key)::bigint
+	FROM quote_items i JOIN quotes q ON q.id=i.quote_id WHERE q.id=$1 AND i.part_key=$2`, quoteID, partID).Scan(&item, &unit); err != nil {
 		return err
 	}
-	amount := unit * int64(remaining)
-	if amount <= 0 {
-		return conflict
+	faces := 0
+	if item.Paint != nil {
+		faces = len(item.Paint.Faces)
 	}
-	if err := stock(r, spool, amount); err != nil {
+	amounts, err := item.filament(unit, faces)
+	if err != nil {
 		return err
 	}
-	return r.exec("UPDATE spools SET remaining_milligrams=remaining_milligrams-$2 WHERE id=$1", spool, amount)
+	for _, spool := range slices.Sorted(maps.Keys(amounts)) {
+		amount := amounts[spool] * int64(remaining)
+		if amount <= 0 {
+			return conflict
+		}
+		if err := stock(r, spool, amount); err != nil {
+			return err
+		}
+		if err := r.exec("UPDATE spools SET remaining_milligrams=remaining_milligrams-$2 WHERE id=$1", spool, amount); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func quality(r *request) (any, error) {

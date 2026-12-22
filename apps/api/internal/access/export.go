@@ -25,17 +25,23 @@ func (s *Service) exportPart(w http.ResponseWriter, r *http.Request, a actor) in
 	}
 	part := r.URL.Query().Get("partId")
 	var m geometry.Model
+	var colors map[string]string
 	var item struct {
-		Size []float64 `json:"sizeMm"`
+		Spool string          `json:"spoolId"`
+		Paint *geometry.Paint `json:"paint"`
+		Size  []float64       `json:"sizeMm"`
 	}
-	err = s.db.QueryRow(r.Context(), `SELECT v.metadata,i.requirements FROM orders o JOIN quotes q ON q.id=o.quote_id
+	err = s.db.QueryRow(r.Context(), `SELECT v.metadata,i.requirements,q.output_snapshot->'colors' FROM orders o JOIN quotes q ON q.id=o.quote_id
  JOIN model_versions v ON v.id=q.model_version_id JOIN quote_items i ON i.quote_id=q.id
  JOIN payments p ON p.order_id=o.id WHERE o.id=$1 AND i.part_key=$2 AND p.state='succeeded'
- AND o.state IN ('queued','in_production','quality_control')`, id.String(), part).Scan(&m, &item)
+ AND o.state IN ('queued','in_production','quality_control')`, id.String(), part).Scan(&m, &item, &colors)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return 404
 	}
 	if err != nil {
+		return 500
+	}
+	if m.UnpackPositions() != nil {
 		return 500
 	}
 	for _, p := range m.Parts {
@@ -50,6 +56,30 @@ func (s *Service) exportPart(w http.ResponseWriter, r *http.Request, a actor) in
 			if !resizePart(vertices, p.Size, item.Size) {
 				return 500
 			}
+		}
+		if r.URL.Query().Get("format") == "3mf" {
+			labels := []string{colors[item.Spool]}
+			var faces []byte
+			if item.Paint != nil {
+				faces = item.Paint.Faces
+				if len(faces) != p.Count/3 {
+					return 500
+				}
+				for _, id := range item.Paint.Spools {
+					labels = append(labels, colors[id])
+				}
+			}
+			data, err := colorModel(m.Positions[p.Start*3:(p.Start+p.Count)*3], faces, labels)
+			if err != nil {
+				return 500
+			}
+			if _, err = s.db.Exec(r.Context(), "INSERT INTO pilot_audit(actor_id,operation,resource_id,reason) VALUES($1,'export_part',$2,$3)", a.id, id.String(), "3mf:"+part); err != nil {
+				return 500
+			}
+			w.Header().Set("Content-Type", "model/3mf")
+			w.Header().Set("Content-Disposition", "attachment; filename=part.3mf")
+			_, _ = w.Write(data)
+			return 0
 		}
 		buf := bytes.NewBuffer(make([]byte, 80))
 		_ = binary.Write(buf, binary.LittleEndian, uint32(p.Count/3))

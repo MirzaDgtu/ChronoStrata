@@ -10,7 +10,11 @@ import (
 	"strings"
 )
 
-const maxFaces = 100000
+const maxFaces = 100_000
+const maxBinaryFaces = 500_000
+
+var ErrBinaryFaceLimit = errors.New("binary STL exceeds triangle limit")
+
 const maxXML = 12 << 20
 
 var invalid = errors.New("invalid or unsupported geometry")
@@ -23,19 +27,22 @@ type Part struct {
 	Color string     `json:"color,omitempty"`
 }
 type Model struct {
-	Parts     []Part    `json:"parts"`
-	Positions []float64 `json:"positions"`
-	Views     []string  `json:"views"`
-	Warnings  []string  `json:"warnings"`
+	Parts        []Part    `json:"parts"`
+	Positions    []float64 `json:"positions,omitempty"`
+	PositionsF32 []byte    `json:"positionsF32,omitempty"`
+	Views        []string  `json:"views"`
+	Warnings     []string  `json:"warnings"`
 }
 
 func Parse(b []byte) (Model, error) {
 	m := Model{Warnings: []string{}}
 	switch {
 	case len(b) >= 84 && 84+50*int64(binary.LittleEndian.Uint32(b[80:])) == int64(len(b)):
-		if (len(b)-84)/50 > maxFaces {
-			return Model{}, invalid
+		faces := (len(b) - 84) / 50
+		if faces > maxBinaryFaces {
+			return Model{}, ErrBinaryFaceLimit
 		}
+		m.Positions = make([]float64, 0, faces*9)
 		for i := 84; i < len(b); i += 50 {
 			if binary.LittleEndian.Uint16(b[i+48:]) != 0 {
 				return Model{}, invalid
@@ -62,7 +69,32 @@ func Parse(b []byte) (Model, error) {
 		}
 	}
 	m.preview()
+	// Only binary STL can exceed maxFaces. Preserve its original float32
+	// coordinates without expanding millions of numbers into decimal JSON.
+	if len(m.Positions) > maxFaces*9 {
+		m.PositionsF32 = make([]byte, 0, len(m.Positions)*4)
+		for i := 84; i < len(b); i += 50 {
+			m.PositionsF32 = append(m.PositionsF32, b[i+12:i+48]...)
+		}
+		m.Positions = nil
+	}
 	return m, nil
+}
+
+// UnpackPositions restores the full mesh for print export.
+func (m *Model) UnpackPositions() error {
+	if len(m.PositionsF32) == 0 {
+		return nil
+	}
+	if len(m.PositionsF32)%36 != 0 || len(m.PositionsF32) > maxBinaryFaces*36 || len(m.Positions) != 0 {
+		return invalid
+	}
+	m.Positions = make([]float64, len(m.PositionsF32)/4)
+	for i := range m.Positions {
+		m.Positions[i] = float64(math.Float32frombits(binary.LittleEndian.Uint32(m.PositionsF32[i*4:])))
+	}
+	m.PositionsF32 = nil
+	return nil
 }
 
 func (m *Model) ascii(b []byte) error {
@@ -110,7 +142,7 @@ func (m *Model) ascii(b []byte) error {
 
 func (m *Model) finish(start int, color string) error {
 	v := m.Positions[start:]
-	if len(v) == 0 || len(v)%9 != 0 || len(m.Positions) > maxFaces*9 {
+	if len(v) == 0 || len(v)%9 != 0 {
 		return invalid
 	}
 	p := Part{Start: start / 3, Count: len(v) / 3, Color: color}

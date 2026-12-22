@@ -76,6 +76,9 @@ export function RequestPreview({
         demo={!model}
         geometry={geometry}
         sizes={parts}
+        inks={parts[0]?.paint?.spools.map((spoolId) =>
+          tint(selected({ ...parts[0], spoolId })?.color ?? "серый"),
+        )}
         colors={parts.map((p) => tint(selected(p)?.color ?? "серый"))}
       />
       <h3>Параметры печати</h3>
@@ -92,6 +95,14 @@ export function RequestPreview({
             {spool
               ? spool.material + " · " + spool.color
               : "Материал не выбран"}
+            {p.paint &&
+              " · Раскраска · " +
+                p.paint.spools
+                  .map(
+                    (spoolId) =>
+                      selected({ ...p, spoolId })?.color ?? "Нет катушки",
+                  )
+                  .join(", ")}
           </p>
         );
       })}

@@ -19,6 +19,7 @@ import (
 	"github.com/minio/minio-go/v7"
 	"github.com/tetratelabs/wazero"
 	"github.com/tetratelabs/wazero/imports/wasi_snapshot_preview1"
+	"github.com/tetratelabs/wazero/sys"
 )
 
 type sandbox struct {
@@ -56,6 +57,10 @@ func (box sandbox) inspect(ctx context.Context, data []byte) (geometry.Model, er
 		defer mod.Close(ctx)
 	}
 	var m geometry.Model
+	var exit *sys.ExitError
+	if errors.As(err, &exit) && exit.ExitCode() == 3 {
+		return m, geometry.ErrBinaryFaceLimit
+	}
 	if err != nil {
 		return m, err
 	}
@@ -106,7 +111,11 @@ func (s *Service) process(ctx context.Context, box sandbox, msg postgres.Message
 	state := "awaiting_confirmation"
 	if err != nil {
 		state = "rejected"
-		m = geometry.Model{Warnings: []string{"invalid_unsupported_or_over_limit"}}
+		warning := "invalid_unsupported_or_over_limit"
+		if errors.Is(err, geometry.ErrBinaryFaceLimit) {
+			warning = "binary_stl_triangle_limit"
+		}
+		m = geometry.Model{Warnings: []string{warning}}
 	}
 	_, err = s.db.Exec(ctx, "UPDATE model_versions SET state=$2,metadata=$3 WHERE id=$1 AND state='processing'", id, state, m)
 	return err

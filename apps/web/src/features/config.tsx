@@ -13,6 +13,8 @@ import {
   Info,
   X,
 } from "lucide-react";
+import { stroke, type Paint, type Brush } from "./paint";
+import { PaintTools, type Tool } from "./paint-tools";
 import { Scene } from "./model";
 import { Dimensions, formatSize, gearSize } from "./dimensions";
 import { Help, colorsFor, palette, labels, tint, type Spool } from "./help";
@@ -109,6 +111,7 @@ export default function Config({ id }: { id?: string }) {
 }
 export const defaultLayer = "На усмотрение мастера";
 type Draft = {
+  printView?: boolean;
   confirmed?: boolean;
   layer?: string;
   preferred?: string;
@@ -147,7 +150,12 @@ function Editor({
   const [help, show] = useState(""),
     [previewRetry, retryPreview] = useState(0),
     [visible, see] = useState(false),
+    [uploading, setUploading] = useState(false),
     [index, select] = useState(0),
+    [tool, setTool] = useState<Tool>("rotate"),
+    [radius, setRadius] = useState(12),
+    [ink, setInk] = useState(""),
+    [historyStack, setHistory] = useState<(Paint | undefined)[]>([]),
     [sample, paint] = useState(3);
   const [draft, update] = useState(() => readDraft(m?.versionId || "demo"));
   let name = m ? "Модель " + m.id.slice(0, 8) : "Helical_Gear.stl";
@@ -191,8 +199,30 @@ function Editor({
     }
     return true;
   }
+  const artwork = active?.paint;
+  const extras = artwork?.spools ?? [];
+  function record(next: Paint | undefined) {
+    if (
+      next?.faces === artwork?.faces &&
+      next?.spools.join() === artwork?.spools.join()
+    )
+      return;
+    if (!next) setTool("rotate");
+    setHistory([...historyStack.slice(-11), artwork]);
+    save({ printView: true, parts: [{ ...active, paint: next }] });
+  }
   function pick(s: Spool) {
+    if (artwork && (chosen?.material !== s.material || extras.includes(s.id))) {
+      alert(
+        "Сначала очистите раскраску или выберите другой базовый цвет того же материала.",
+      );
+      return;
+    }
+    if (historyStack.length && s.id !== chosen?.id) setHistory([]);
+    setTool("rotate");
+    setInk("");
     save({
+      printView: true,
       parts: rows.map((r) =>
         r.partId === partId ||
         spools.find((x) => x.id === r.spoolId)?.material !== s.material
@@ -227,46 +257,87 @@ function Editor({
   }, []);
   function upload(f?: File) {
     if (!f) return;
-    a.run(async () => {
-      if (!/\.(stl|3mf)$/i.test(f.name) || !f.size || f.size > limit)
-        throw Error("Выберите один STL или 3MF до " + limit / 1048576 + " МиБ");
-      if (!m) await guest();
-      const bytes = await f.arrayBuffer();
-      if (m) {
-        const latest = await get("/models/{id}", m.id);
-        if (latest.versionId !== m.versionId) {
-          refresh();
+    a.run(
+      async () => {
+        if (!/\.(stl|3mf)$/i.test(f.name) || !f.size || f.size > limit)
           throw Error(
-            "В другой вкладке уже загружена новая версия. Проверьте её перед заменой.",
+            "Выберите один STL или 3MF до " + limit / 1048576 + " МиБ",
           );
+        setUploading(true);
+        if (!m) await guest();
+        const bytes = await f.arrayBuffer();
+        if (m) {
+          const latest = await get("/models/{id}", m.id);
+          if (latest.versionId !== m.versionId) {
+            refresh();
+            throw Error(
+              "В другой вкладке уже загружена новая версия. Проверьте её перед заменой.",
+            );
+          }
         }
-      }
-      const result = m
-        ? await post("/models/{id}/versions", bytes, m.id)
-        : await post("/models", bytes);
-      try {
-        sessionStorage.setItem("file" + result.versionId, f.name);
-        if (!m)
-          sessionStorage.setItem(
-            result.versionId,
-            JSON.stringify({
-              parts: [],
-              excluded: [],
-              comment: draft.comment,
-              preferred: chosen?.id,
-              copies: quantity,
-              layer: draft.layer,
-            } satisfies Draft),
-          );
-      } catch {}
-      go("/models/" + result.id);
-    });
+        const result = m
+          ? await post("/models/{id}/versions", bytes, m.id)
+          : await post("/models", bytes);
+        try {
+          sessionStorage.setItem("file" + result.versionId, f.name);
+          if (!m)
+            sessionStorage.setItem(
+              result.versionId,
+              JSON.stringify({
+                parts: [],
+                excluded: [],
+                comment: draft.comment,
+                preferred: chosen?.id,
+                copies: quantity,
+                layer: draft.layer,
+              } satisfies Draft),
+            );
+        } catch {}
+        go("/models/" + result.id);
+      },
+      () => setUploading(false),
+    );
   }
-  const colors = rows.map((r) =>
-    tint(spools.find((s) => s.id === r.spoolId)?.color || "#ff621e"),
-  );
+  const original = !!m && !draft.printView;
+  const neutral = "#c3c9ce";
+  const sources = parts.map((p) => p.color?.slice(0, 7) || neutral);
+  const assigned = rows.map((r) => spools.find((s) => s.id === r.spoolId));
+  const colors = assigned.map((s) => (s ? tint(s.color) : neutral));
   const example = !m && !spools.length;
-  const missing = filtered.some((p) => !spools.some((s) => s.id === p.spoolId));
+  const choices = colorsFor(spools, chosen?.material ?? "", chosen).filter(
+    (s) => s.id !== chosen?.id,
+  );
+  const selectedInk =
+    choices.find((s) => s.id === ink) ??
+    choices.find((s) => extras.includes(s.id)) ??
+    choices[0];
+  const canDraw =
+    !!selectedInk && (extras.length < 3 || extras.includes(selectedInk.id));
+  const mesh = m?.geometry?.parts?.[0];
+  const brush: Brush | undefined =
+    !original &&
+    mesh &&
+    parts.length === 1 &&
+    (tool === "erase" || (tool === "brush" && canDraw))
+      ? {
+          radius,
+          color: tool === "erase" ? colors[0] : tint(selectedInk.color),
+          apply: (faces) =>
+            record(
+              stroke(
+                artwork,
+                mesh.count / 3,
+                faces,
+                tool === "erase" ? "" : selectedInk.id,
+              ),
+            ),
+        }
+      : undefined;
+  const missing =
+    extras.some(
+      (id) =>
+        !spools.some((s) => s.id === id && s.material === chosen?.material),
+    ) || filtered.some((p) => !spools.some((s) => s.id === p.spoolId));
   const hint = !m
     ? "В заявке будет шестерня из примера. Для другой детали загрузите свою модель."
     : m.state === "rejected"
@@ -292,13 +363,30 @@ function Editor({
       >
         <section className="model">
           <Scene
-            key={previewRetry}
+            key={
+              previewRetry +
+              ":" +
+              (m?.geometry?.parts?.[0]?.partId ?? m?.versionId ?? "demo")
+            }
             demo={!m}
+            pending={
+              uploading || m?.state === "uploaded" || m?.state === "processing"
+            }
             geometry={m?.geometry}
             sizes={rows}
-            colors={example ? [palette[sample]] : colors}
-            index={index}
+            colors={example ? [palette[sample]] : original ? sources : colors}
+            index={original ? undefined : index}
             visible={see}
+            brush={brush}
+            pan={tool === "pan"}
+            onPart={parts.length > 1 ? select : undefined}
+            inks={
+              !original
+                ? extras.map((id) =>
+                    tint(spools.find((s) => s.id === id)?.color ?? "серый"),
+                  )
+                : undefined
+            }
           >
             <div className="stage-head">
               <div className="file">
@@ -329,7 +417,83 @@ function Editor({
                 </span>
               </button>
             </div>
+            {mesh && (
+              <PaintTools
+                tool={tool}
+                single={parts.length === 1}
+                original={original}
+                base={chosen}
+                choices={choices}
+                ink={selectedInk}
+                extras={extras}
+                radius={radius}
+                resize={setRadius}
+                canDraw={canDraw}
+                selectTool={(mode) => {
+                  setTool(mode);
+                  if (mode === "brush" || mode === "erase")
+                    save({ printView: true });
+                }}
+                chooseInk={(s) => {
+                  setInk(s.id);
+                  setTool("brush");
+                  save({ printView: true });
+                }}
+                chooseBase={pick}
+                partNumber={index + 1}
+                toggleView={() => {
+                  setTool("rotate");
+                  save({ printView: original });
+                }}
+                undo={
+                  historyStack.length
+                    ? () => {
+                        const prev = historyStack.at(-1);
+                        setHistory(historyStack.slice(0, -1));
+                        setTool("rotate");
+                        setInk("");
+                        save({
+                          printView: true,
+                          parts: [{ ...active, paint: prev }],
+                        });
+                      }
+                    : undefined
+                }
+                clear={artwork ? () => record(undefined) : undefined}
+              />
+            )}
           </Scene>
+          {m && parts.length > 0 && (
+            <div className="color-preview">
+              <div role="group" aria-label="Цвета модели">
+                <button
+                  aria-pressed={original}
+                  onClick={() => {
+                    setTool("rotate");
+                    save({ printView: false });
+                  }}
+                >
+                  Оригинал
+                </button>
+                <button
+                  aria-pressed={!original}
+                  onClick={() => save({ printView: true })}
+                >
+                  Результат печати
+                </button>
+              </div>
+              {original && parts.some((p) => !p.color) && (
+                <small>
+                  {parts.every((p) => !p.color)
+                    ? "В файле нет цвета. Модель показана серым."
+                    : "Части без цвета показаны серым."}
+                </small>
+              )}
+              {!original && assigned.some((s) => !s) && (
+                <small>Для частей без катушки показан серый цвет.</small>
+              )}
+            </div>
+          )}
           <div className="dimensions">
             <div>
               <Ruler />
@@ -395,10 +559,11 @@ function Editor({
               )}
               {m.state === "rejected" ? (
                 <p>
-                  Проверьте целостность и лимиты. Для раскраски экспортируйте
-                  отдельные сетки с применёнными преобразованиями.{" "}
-                  {m.geometry?.warnings?.includes("worker_exhausted") &&
-                    "Сбой обработки на сервере."}
+                  {m.geometry?.warnings?.includes("binary_stl_triangle_limit")
+                    ? "В бинарном STL больше 500 000 треугольников. Упростите сетку до 500 000 треугольников или меньше и загрузите файл снова."
+                    : m.geometry?.warnings?.includes("worker_exhausted")
+                      ? "Сбой обработки на сервере. Загрузите файл снова."
+                      : "Проверьте целостность и лимиты. Для раскраски экспортируйте отдельные сетки с применёнными преобразованиями."}
                 </p>
               ) : m.geometry?.warnings?.length ? (
                 <p>
@@ -407,8 +572,9 @@ function Editor({
               ) : null}
               {parts.length > 1 && (
                 <p>
-                  Выберите часть, затем назначьте ей катушку и количество. При
-                  смене материала все части перейдут на выбранную катушку.
+                  Нажмите на часть модели или выберите её в списке. Назначьте ей
+                  катушку и количество. При смене материала все части перейдут
+                  на выбранную катушку.
                 </p>
               )}
               {parts.map((p, i) => (
@@ -420,10 +586,20 @@ function Editor({
                   >
                     Часть {i + 1} · {formatSize(rows[i].sizeMm ?? p.sizeMm)} мм
                   </button>
-                  {p.color || "Без цвета"} →{" "}
-                  {spools.find((s) => s.id === rows[i].spoolId)?.color ||
-                    "Нет катушки"}{" "}
-                  × {rows[i].quantity}
+                  <span className="color-mapping">
+                    <span>
+                      <i style={{ backgroundColor: sources[i] }} />
+                      {p.color || "Без цвета"}
+                    </span>
+                    →
+                    <span>
+                      <i style={{ backgroundColor: colors[i] }} />
+                      {assigned[i]
+                        ? assigned[i].material + " " + assigned[i].color
+                        : "Нет катушки"}{" "}
+                      × {rows[i].quantity}
+                    </span>
+                  </span>
                   <label>
                     <input
                       type="checkbox"
@@ -471,7 +647,7 @@ function Editor({
           </div>
           <div>
             <h3>
-              Цвет
+              {m ? "Цвет печати" : "Цвет"}
               <output>
                 {chosen?.color || (example ? labels[sample] : "")}
               </output>
@@ -493,6 +669,7 @@ function Editor({
                   key={s.id}
                   type="radio"
                   name="color"
+                  disabled={extras.includes(s.id)}
                   className="swatch"
                   style={
                     {

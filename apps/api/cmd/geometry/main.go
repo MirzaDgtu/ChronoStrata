@@ -13,6 +13,9 @@ func main() {
 		os.Exit(2)
 	}
 	model, err := geometry.Parse(data)
+	if err == geometry.ErrBinaryFaceLimit {
+		os.Exit(3)
+	}
 	if err != nil {
 		os.Exit(2)
 	}

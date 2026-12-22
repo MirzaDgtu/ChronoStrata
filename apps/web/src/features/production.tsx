@@ -38,6 +38,22 @@ export function Production({ o, refresh, job }: { job: string } & Task) {
         План {p.quantity} · годно {p.good || 0} · осталось {left}
       </p>
       <a
+        download="part.3mf"
+        href={
+          "/api/v1/operator/orders/" +
+          o.id +
+          "/model?partId=" +
+          p.partId +
+          "&format=3mf"
+        }
+      >
+        Скачать 3MF с цветами
+      </a>
+      <small>
+        Перед запуском проверьте раскраску и назначение катушек в слайсере. STL
+        содержит только геометрию.
+      </small>
+      <a
         download="part.stl"
         href={"/api/v1/operator/orders/" + o.id + "/model?partId=" + p.partId}
       >

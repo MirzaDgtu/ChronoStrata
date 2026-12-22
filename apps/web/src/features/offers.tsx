@@ -35,6 +35,9 @@ export function Summary({ q }: { q: Offer }) {
       <Scene
         geometry={q.geometry}
         sizes={q.request.parts}
+        inks={q.request.parts[0]?.paint?.spools.map((id) =>
+          tint(color(id).split(" · ")[1] ?? "серый"),
+        )}
         colors={
           q.geometry?.parts?.map((p) =>
             tint(
@@ -55,6 +58,16 @@ export function Summary({ q }: { q: Offer }) {
               [],
           )}{" "}
           мм · {p.quantity} шт. · {color(p.spoolId)}
+          {p.paint && (
+            <>
+              <br />
+              Раскраска ·{" "}
+              {[p.spoolId, ...p.paint.spools]
+                .map((id, j) => j + 1 + ". " + color(id))
+                .join(" / ")}
+              . Расход по цветам ориентировочный, без продувки.
+            </>
+          )}
           <br />
           <small>
             {p.partId} → {p.spoolId}

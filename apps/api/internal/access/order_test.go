@@ -18,7 +18,7 @@ import (
 )
 
 func TestOrderLifecycle(t *testing.T) {
-	for _, scenario := range []string{"revision", "reject", "production", "late", "webhook", "rollback", "overlap", "cancel", "reservation", "reconcile", "missing_event_cancel", "shortage", "stale", "replace", "pause", "expired"} {
+	for _, scenario := range []string{"paint", "revision", "reject", "production", "late", "webhook", "rollback", "overlap", "cancel", "reservation", "reconcile", "missing_event_cancel", "shortage", "stale", "replace", "pause", "expired"} {
 		t.Run(scenario, func(t *testing.T) { runOrder(t, scenario) })
 	}
 }
@@ -53,6 +53,14 @@ func runOrder(t *testing.T, scenario string) {
 	call("POST", confirm, other, "x", "", 404)
 	call("POST", confirm, guest, "x", "", 200)
 	parts := []map[string]any{{"partId": part, "quantity": 6, "spoolId": spool}}
+	var ink string
+	if scenario == "paint" {
+		ink = admin("spools", map[string]any{"material": "PLA", "color": "blue", "milligrams": 1000000})
+		if _, err = s.db.Exec(ctx, `UPDATE model_versions SET metadata=jsonb_set(metadata,'{parts,0,count}','12') || '{"positions":[0,0,0,45,0,0,0,45,0,0,0,0,0,0,10,45,0,0,0,0,0,0,45,0,0,0,10,45,0,0,0,0,10,0,45,0]}' WHERE id=$1`, version); err != nil {
+			t.Fatal(err)
+		}
+		parts[0]["paint"] = map[string]any{"spools": []string{ink}, "faces": []byte{0, 1, 0, 1}}
+	}
 	input := map[string]any{"modelVersionId": version, "parts": parts, "email": "client@example.test"}
 	post("/quotes", other, input, 404)
 	quote := post("/quotes", guest, input, 202)
@@ -260,7 +268,28 @@ func runOrder(t *testing.T, scenario string) {
 		post("/operator/jobs/"+jobs[0].(map[string]any)["id"].(string)+"/attempts", op, map[string]any{"state": "running", "parts": []any{}}, 409)
 		return
 	}
+	var before int64
+	if scenario == "paint" {
+		router := httpapi.NewRouter(s.db, slog.Default(), s.Register)
+		req := httptest.NewRequest("GET", "/api/v1/operator/orders/"+id+"/model?partId="+part+"&format=3mf", nil)
+		req.Header.Set("Authorization", "Bearer "+op)
+		w := httptest.NewRecorder()
+		router.ServeHTTP(w, req)
+		if w.Code != 200 || w.Header().Get("Content-Type") != "model/3mf" {
+			t.Fatalf("paint export: %d %s", w.Code, w.Header().Get("Content-Type"))
+		}
+		checkPaintArchive(t, w.Body.Bytes())
+		if err = s.db.QueryRow(ctx, "SELECT remaining_milligrams FROM spools WHERE id=$1", ink).Scan(&before); err != nil || before >= 1000000 {
+			t.Fatal("missing ink debit", err)
+		}
+	}
 	attempts(0, 1, 0)
+	if scenario == "paint" {
+		var after int64
+		if err = s.db.QueryRow(ctx, "SELECT remaining_milligrams FROM spools WHERE id=$1", ink).Scan(&after); err != nil || before-after != (1000000-before)/6 {
+			t.Fatal("missing ink reprint debit", err)
+		}
+	}
 	post(quality, op, map[string]any{"approved": true, "reason": "no checks"}, 422)
 	post(quality, op, check, 200)
 	shipment := admin("shipments", map[string]string{"orderId": id})
