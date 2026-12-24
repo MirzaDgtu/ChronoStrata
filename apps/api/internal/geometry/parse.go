@@ -43,10 +43,9 @@ func Parse(b []byte) (Model, error) {
 			return Model{}, ErrBinaryFaceLimit
 		}
 		m.Positions = make([]float64, 0, faces*9)
+		// Some exporters store color in the last two bytes of each
+		// fixed-size facet. STL imports use only the vertex coordinates.
 		for i := 84; i < len(b); i += 50 {
-			if binary.LittleEndian.Uint16(b[i+48:]) != 0 {
-				return Model{}, invalid
-			}
 			for j := 12; j < 48; j += 4 {
 				m.Positions = append(m.Positions, float64(math.Float32frombits(binary.LittleEndian.Uint32(b[i+j:]))))
 			}

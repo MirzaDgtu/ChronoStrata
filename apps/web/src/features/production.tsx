@@ -17,7 +17,12 @@ export function Jobs({ o }: { o: Order }) {
     </>
   );
 }
-export function Production({ o, refresh, job }: { job: string } & Task) {
+export function Production({
+  o,
+  refresh,
+  job,
+  printer,
+}: { job: string; printer?: string } & Task) {
   const j = o.jobs?.find((x) => x.id === job),
     p = j?.parts?.[0];
   const [failed, set] = useState(false);
@@ -28,42 +33,48 @@ export function Production({ o, refresh, job }: { job: string } & Task) {
       ["queued", "in_production"].includes(o.state);
   return (
     <>
-      <h2>
-        Стол {short(j.id)} · {status(j.state)}
-      </h2>
-      <p>
-        Принтер {j.printerId} · деталь {p.partId}
-      </p>
-      <p>
-        План {p.quantity} · годно {p.good || 0} · осталось {left}
-      </p>
-      <a
-        download="part.3mf"
-        href={
-          "/api/v1/operator/orders/" +
-          o.id +
-          "/model?partId=" +
-          p.partId +
-          "&format=3mf"
-        }
-      >
-        Скачать 3MF с цветами
-      </a>
-      <small>
-        Перед запуском проверьте раскраску и назначение катушек в слайсере. STL
-        содержит только геометрию.
-      </small>
-      <a
-        download="part.stl"
-        href={"/api/v1/operator/orders/" + o.id + "/model?partId=" + p.partId}
-      >
-        Скачать согласованный STL
-      </a>
-      <p>
-        Физический запуск выполняет человек в штатном ПО со своим профилем.
-        Здесь регистрируются попытки. Допечатка покрывает только остаток, цена
-        клиента не меняется.
-      </p>
+      <div>
+        <h2>
+          {printer ||
+            (j.printerId
+              ? "Принтер " + short(j.printerId)
+              : "Принтер не назначен")}
+        </h2>
+        <p className="muted">
+          Стол {short(j.id)} ·{" "}
+          {j.state === "failed" ? "Допечатка" : status(j.state)}
+        </p>
+      </div>
+      <dl className="bed-progress">
+        {[
+          ["План", p.quantity],
+          ["Годно", p.good || 0],
+          ["Осталось", left],
+        ].map(([label, n]) => (
+          <div key={label}>
+            <dt>{label}</dt>
+            <dd>{n}</dd>
+          </div>
+        ))}
+      </dl>
+      {active && j.state === "queued" && (
+        <small>
+          Перед назначением проверьте совместимость принтера, профиля и
+          материала.
+        </small>
+      )}
+      {active && ["assigned", "failed"].includes(j.state) && (
+        <small>
+          Проверьте цвета и катушки в слайсере. Запустите печать в программе
+          принтера, затем зафиксируйте запуск здесь.
+        </small>
+      )}
+      {active && j.state === "printing" && (
+        <small>
+          После печати укажите результат для {left} шт. Годные детали и брак
+          должны в сумме дать это количество.
+        </small>
+      )}
       {active && j.state === "queued" && (
         <Action
           refresh={refresh}
@@ -134,7 +145,7 @@ export function Production({ o, refresh, job }: { job: string } & Task) {
           <Field name="reason" label="Причина" optional={!failed} />
         </Action>
       )}
-      <h3>Попытки</h3>
+      {!!j.attempts?.length && <h3>Попытки</h3>}
       {j.attempts?.map((x, i) => (
         <p key={i}>
           {date(x.at!)} · {status(x.state!)} · годные {x.good}, брак{" "}

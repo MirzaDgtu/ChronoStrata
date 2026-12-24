@@ -1,0 +1,235 @@
+.dispatch {
+  display: grid;
+  gap: 28px;
+  font-size: 15px;
+  --hot: var(--warning, #b83113);
+  --running: #16704d;
+}
+[data-theme="dark"] .dispatch {
+  --running: #73dbaf;
+}
+.dispatch small {
+  display: block;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 550;
+  line-height: 1.55;
+}
+.dispatch .panel {
+  padding: 22px 26px;
+  gap: 0;
+}
+.dispatch .work-now {
+  padding-block: 22px 6px;
+}
+.dispatch .work-now h2 {
+  font-size: 16px;
+  color: var(--muted);
+  letter-spacing: 0;
+}
+.dispatch .work-now h2:only-child {
+  margin-bottom: 16px;
+}
+.work-task,
+.work-row,
+.machine-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.work-task {
+  padding: 15px 0;
+}
+.work-task strong {
+  display: block;
+  font-size: 18px;
+  letter-spacing: -0.02em;
+  margin-bottom: 4px;
+}
+.work-now > h2 + .work-task strong {
+  font-size: clamp(22px, 2vw, 30px);
+}
+.work-task a.primary,
+.work-task a.outlined {
+  width: 212px;
+  flex: none;
+  text-decoration: none;
+  font-size: 15px;
+}
+.work-task a.outlined {
+  min-height: 44px;
+}
+.work-task a.primary {
+  min-height: 52px;
+}
+.work-task + .work-task,
+.dispatch details,
+.work-row {
+  border-top: 1px solid var(--line);
+}
+.dispatch summary {
+  min-height: 48px;
+}
+.dispatch summary:after {
+  content: "+";
+  margin-left: auto;
+}
+.dispatch summary:has(svg):after {
+  display: none;
+}
+.dispatch details[open] > summary:after {
+  content: "−";
+}
+.dispatch .missed,
+.dispatch [role="alert"],
+.machine-label.failed {
+  color: var(--hot);
+}
+.work-section > .line {
+  justify-content: space-between;
+  margin-bottom: 16px;
+}
+.machine-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 285px), 1fr));
+  gap: 14px;
+}
+.dispatch .machine {
+  padding: 18px 20px 0;
+  overflow: hidden;
+}
+.machine-head {
+  padding-bottom: 18px;
+}
+.machine-head h3 {
+  font-size: 18px;
+  margin-top: 6px;
+}
+.machine-label {
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 750;
+}
+.machine-label:before {
+  content: "";
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  margin-right: 8px;
+  background: currentColor;
+}
+.machine-label.printing {
+  color: var(--running);
+}
+.dispatch svg.machine-icon:not(#axes) {
+  width: 52px;
+  height: 52px;
+  stroke-width: 2.4;
+  color: var(--muted);
+}
+.dispatch .work-row {
+  padding: 14px 0;
+  text-decoration: none !important;
+}
+.dispatch .work-row:hover span:first-child {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.work-row svg {
+  color: var(--muted);
+}
+.dispatch .shipment {
+  display: grid;
+  grid-template-columns: 1fr 1.4fr minmax(0, 1fr) 20px;
+}
+.shipment span:nth-child(2) {
+  color: var(--muted);
+}
+@media (max-width: 760px) {
+  .dispatch {
+    gap: 22px;
+    font-size: 14px;
+  }
+  .dispatch .panel.work-now {
+    padding: 17px 17px 4px;
+  }
+  .work-task {
+    align-items: start;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .work-task a.primary {
+    width: 100%;
+  }
+  .work-task a.outlined {
+    width: auto;
+    min-height: 38px;
+  }
+  .work-task strong {
+    font-size: 16px;
+  }
+  .dispatch small {
+    font-size: 13px;
+  }
+  .dispatch .shipment {
+    grid-template-columns: 1fr 1fr;
+    gap: 5px;
+  }
+  .shipment span:nth-child(3) {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .shipment span:nth-child(2) {
+    grid-column: 1/-1;
+  }
+  .shipment svg {
+    display: none;
+  }
+  .dispatch h2 {
+    font-size: 20px;
+  }
+}
+
+.shift-pages,
+.dispatch > * {
+  min-width: 0;
+}
+.shift-tools {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+.shift-tools input {
+  flex: 1;
+  min-width: 0;
+}
+.shift-tools select {
+  width: auto;
+  max-width: 100%;
+}
+.shift-pages .shipment span:nth-child(3) {
+  text-align: right;
+}
+@media (max-width: 760px) {
+  .shift-tools {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .shift-tools input {
+    flex-basis: 100%;
+  }
+  .shift-tools select {
+    flex: 1;
+    min-width: 0;
+  }
+}
+@media (max-width: 360px) {
+  .shift-pages .shift-nav button {
+    flex-direction: column;
+    gap: 3px;
+    padding-bottom: 5px;
+  }
+}

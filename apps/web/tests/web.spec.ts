@@ -280,10 +280,13 @@ test("file and replacement", async ({ page: p }) => {
 
 const fill = async (p: Page, values: Record<string, string | undefined>) => {
   for (const [name, v] of Object.entries(values))
-    await p
-      .locator('[name="' + name + '"]')
-      .first()
-      .fill(v!);
+    if (name === "material")
+      await p.locator('select[name="material"]').selectOption(v!);
+    else
+      await p
+        .locator('[name="' + name + '"]')
+        .first()
+        .fill(v!);
 };
 const click = (p: Page, name: string) =>
   p.getByRole("button", { name, exact: true }).first().click();
@@ -1007,6 +1010,14 @@ test("brush only paints the visible face and undo restores the base", async ({
 test("production shows paint slots and separate 3MF and STL downloads", async ({
   page: p,
 }) => {
+  const printerId = crypto.randomUUID();
+  await p.route("**/api/v1/operator/dashboard", (r) =>
+    r.fulfill({
+      json: {
+        printers: [{ id: printerId, name: "Bambu Lab A1", state: "active" }],
+      },
+    }),
+  );
   const id = crypto.randomUUID(),
     job = crypto.randomUUID(),
     partId = crypto.randomUUID(),
@@ -1023,7 +1034,14 @@ test("production shows paint slots and separate 3MF and STL downloads", async ({
         id,
         quoteVersionId,
         shipAt: new Date().toISOString(),
-        total: { currency: "RUB", grandTotal: 12000 },
+        total: {
+          currency: "RUB",
+          grandTotal: 12000,
+          partyPrice: 10000,
+          delivery: 2000,
+        },
+        recipient: "Иван Петров",
+        deliveryAddress: "Москва",
         paymentState: "succeeded",
         state: "queued",
         history: [],
@@ -1031,7 +1049,7 @@ test("production shows paint slots and separate 3MF and STL downloads", async ({
           {
             id: job,
             state: "queued",
-            printerId: crypto.randomUUID(),
+            printerId,
             parts: [part],
           },
         ],
@@ -1054,7 +1072,33 @@ test("production shows paint slots and separate 3MF and STL downloads", async ({
       },
     }),
   );
-  await p.goto("/operator/orders/" + id + "/jobs/" + job);
+  await p.goto("/operator/orders/" + id);
+  const tabs = p.getByRole("tab");
+  await expect(tabs).toHaveCount(5, { timeout: 3000 });
+  await expect(p.getByRole("tablist")).toHaveCSS("display", "flex", {
+    timeout: 2000,
+  });
+  await expect(tabs.first()).toHaveCSS("border-bottom-width", "3px", {
+    timeout: 2000,
+  });
+  await expect(p.getByText("Bambu Lab A1", { exact: true })).toBeVisible({
+    timeout: 3000,
+  });
+  await expect(p.getByText("Иван Петров")).toHaveCount(0);
+  await sizes(p, "production-order");
+  for (const [index, text] of [
+    "Состав партии",
+    "Сверка платежа",
+    "Иван Петров",
+    "История заказа",
+  ].entries()) {
+    await tabs.nth(index + 1).click();
+    await expect(p.getByRole("tabpanel")).toContainText(text, {
+      timeout: 3000,
+    });
+  }
+  await tabs.last().press("Home");
+  await p.locator('a[href*="/jobs/"]').click();
   await expect(p.getByText(/2. PLA · Синий/)).toBeVisible();
   await expect(p.locator('a[download="part.3mf"]')).toHaveAttribute(
     "href",
@@ -1065,6 +1109,52 @@ test("production shows paint slots and separate 3MF and STL downloads", async ({
     "/api/v1/operator/orders/" + id + "/model?partId=" + partId,
   );
   await sizes(p, "paint-job");
+  let state = "queued";
+  await p.route("**/api/v1/operator/orders/" + id, (r) =>
+    r.fulfill({
+      json: {
+        id,
+        quoteVersionId,
+        shipAt: "2035-01-01T10:00:00Z",
+        state: state === "completed" ? "quality_control" : "in_production",
+        paymentState: "succeeded",
+        history: [],
+        jobs: [
+          {
+            id: job,
+            state,
+            printerId,
+            parts: [{ ...part, good: state === "completed" ? 1 : 0 }],
+          },
+        ],
+      },
+    }),
+  );
+  await p.route("**/api/v1/operator/jobs", (r) => {
+    state = "assigned";
+    return r.fulfill({ json: { id: job } });
+  });
+  await p.route("**/api/v1/operator/jobs/" + job + "/attempts", (r) => {
+    state =
+      r.request().postDataJSON().state === "running" ? "printing" : "completed";
+    return r.fulfill({ json: { id: job } });
+  });
+  await p.getByRole("checkbox").check({ timeout: 3000 });
+  await p.getByRole("button", { name: "Назначить стол" }).click();
+  await p.getByText(/Подтверждаю запуск/).click({ timeout: 3000 });
+  await p
+    .getByRole("button", { name: "Зафиксировать запуск" })
+    .click({ timeout: 3000 });
+  await p.locator("[name=good]").fill("1", { timeout: 4000 });
+  await p.locator("[name=defective]").fill("0");
+  await tabs.last().click();
+  await tabs.first().click();
+  await expect(p.locator("[name=good]")).toHaveValue("1", { timeout: 2000 });
+  await sizes(p, "printing-result");
+  await p.getByRole("button", { name: "Завершить попытку" }).click();
+  await expect(
+    p.getByRole("link", { name: "Контроль и упаковка" }),
+  ).toBeVisible({ timeout: 4000 });
 });
 
 test("pending model shows loading until processing finishes", async ({

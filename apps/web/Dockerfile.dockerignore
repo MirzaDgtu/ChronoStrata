@@ -1,0 +1,13 @@
+**
+!package.json
+!package-lock.json
+!packages/api-client/index.ts
+!packages/api-client/schema.d.ts
+!apps/web/package.json
+!apps/web/package-lock.json
+!apps/web/next.config.mjs
+!apps/web/tsconfig.json
+!apps/web/prototype/screen.css
+!apps/web/public/**
+!apps/web/src/**
+!apps/web/tests/**/*.ts

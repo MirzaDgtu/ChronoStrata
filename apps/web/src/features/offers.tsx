@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 import { useState } from "react";
 import { get, post } from "@/shared/api";
 import {
@@ -27,44 +27,43 @@ import {
   PrintDetails,
   QuoteDetails,
 } from "./customer-details";
-import { formatSize } from "./dimensions";
+import { Batch, batchParts } from "./batch";
+import { Plus } from "lucide-react";
 
 import { PostalInput } from "./postal-input";
 import { postalError } from "@/shared/postal";
 export function Summary({ q }: { q: Offer }) {
-  const color = (id: string) => q.plan.colors?.[id] || "Цвет не сохранён";
+  const parts = batchParts(q);
   return (
-    <section className="panel">
-      <h2>Состав партии</h2>
-      <small>Версия {q.modelVersionId}</small>
-      <PrintScene q={q} />
-      {q.request.parts.map((p, i) => (
-        <p key={p.partId}>
-          Часть {i + 1} ·{" "}
-          {formatSize(
-            p.sizeMm ??
-              q.geometry?.parts?.find((x) => x.partId === p.partId)?.sizeMm ??
-              [],
-          )}{" "}
-          мм · {p.quantity} шт. · {color(p.spoolId)}
-          {p.paint && (
-            <>
-              <br />
-              Раскраска ·{" "}
-              {[p.spoolId, ...p.paint.spools]
-                .map((id, j) => j + 1 + ". " + color(id))
-                .join(" / ")}
-              . Расход по цветам ориентировочный, без продувки.
-            </>
-          )}
-          <br />
-          <small>
-            {p.partId} → {p.spoolId}
-          </small>
-        </p>
-      ))}
-      <p style={{ whiteSpace: "pre-line" }}>{q.request.requirements}</p>
-      <p>{q.request.email}</p>
+    <section className="panel batch-panel">
+      <div className="panel-title">
+        <h2>Состав партии</h2>
+        <small>Всего {parts.reduce((sum, p) => sum + p.quantity, 0)} шт.</small>
+      </div>
+      {q.geometry ? (
+        <PrintScene q={q} />
+      ) : (
+        <small>Просмотр модели недоступен</small>
+      )}
+      <Batch parts={parts} notes={q.request.requirements} />
+      <details>
+        <summary>
+          Данные заявки и идентификаторы
+          <Plus size={18} />
+        </summary>
+        <p>{q.request.email}</p>
+        <p>Версия модели · {q.modelVersionId}</p>
+        {q.request.parts.map((p, i) => (
+          <p key={p.partId}>
+            Часть {i + 1} · {p.partId}
+            <br />
+            Катушки · {[p.spoolId, ...(p.paint?.spools ?? [])].join(", ")}
+          </p>
+        ))}
+        {q.request.parts.some((p) => p.paint) && (
+          <small>Расход по цветам ориентировочный, без продувки.</small>
+        )}
+      </details>
     </section>
   );
 }
@@ -130,7 +129,7 @@ export function OfferPage({
       {q && (
         <div className="workspace">
           {staff ? <Summary q={q} /> : <PrintDetails q={q} />}
-          <section className="panel">
+          <section className={staff ? "panel review-panel" : "panel"}>
             <h2>{status(q.state)}</h2>
             <button className="outlined" onClick={refresh}>
               Обновить
@@ -145,13 +144,19 @@ export function OfferPage({
               </a>
             )}
             {q.plan.rejection && <p>Причина отказа · {q.plan.rejection}</p>}
-            {q.state === "pending_operator" && (
+            {!staff && q.state === "pending_operator" && (
               <p>
                 Мастерская проверит раскладку и подтвердит цену. Уведомления
                 остаются в локальной почте.
               </p>
             )}
-            <Price q={q} />
+            {staff ? (
+              <div className="review-price">
+                <Price q={q} />
+              </div>
+            ) : (
+              <Price q={q} />
+            )}
             {q.plan.previousTotal && (
               <details
                 open={q.plan.previousTotal.grandTotal !== q.total.grandTotal}
@@ -385,33 +390,38 @@ function Review({ q, refresh }: { q: Offer; refresh: () => void }) {
   if (!["pending_operator", "offered"].includes(q.state)) return null;
   return (
     <>
-      <h3>Тестовая раскладка · {p.beds.length} столов</h3>
-      <p>
-        {q.machine?.name} · {q.machine?.size?.join(" × ")} мм ·{" "}
-        {q.machine?.profile} · сопло {q.machine?.nozzle} мм
-      </p>
-      <small>
-        Принтер {p.printerId}
-        <br />
-        Профиль {p.profileId}
-        <br />
-        Тариф {q.tariffProfileId}
-      </small>
-      <p>
-        {date(p.startsAt)} — {date(end)} · {p.seconds} с (
-        {(p.seconds / 3600).toFixed(2)} ч)
-      </p>
-      {p.beds.map((b, i) => (
-        <p key={i}>
-          Стол {i + 1} · {b.partId} × {b.quantity}
+      <details>
+        <summary>
+          Раскладка и материалы · столов {p.beds.length}
+          <Plus size={18} />
+        </summary>
+        <p>
+          {q.machine?.name} · {q.machine?.size?.join(" × ")} мм ·{" "}
+          {q.machine?.profile} · сопло {q.machine?.nozzle} мм
         </p>
-      ))}
-      {Object.entries(p.milligrams).map(([id, n]) => (
-        <p key={id}>
-          Катушка {id} · {weight(n)} · остаток {q.machine?.stock?.[id] ?? "—"}{" "}
-          мг до резервов
+        <small>
+          Принтер {p.printerId}
+          <br />
+          Профиль {p.profileId}
+          <br />
+          Тариф {q.tariffProfileId}
+        </small>
+        <p>
+          {date(p.startsAt)} — {date(end)} · {p.seconds} с (
+          {(p.seconds / 3600).toFixed(2)} ч)
         </p>
-      ))}
+        {p.beds.map((b, i) => (
+          <p key={i}>
+            Стол {i + 1} · {b.partId} × {b.quantity}
+          </p>
+        ))}
+        {Object.entries(p.milligrams).map(([id, n]) => (
+          <p key={id}>
+            Катушка {id} · {weight(n)} · остаток {q.machine?.stock?.[id] ?? "—"}{" "}
+            мг до резервов
+          </p>
+        ))}
+      </details>
       <Action
         label={offered ? "Заменить предложение" : "Выдать предложение"}
         refresh={refresh}
@@ -473,21 +483,26 @@ function Review({ q, refresh }: { q: Offer; refresh: () => void }) {
         {check("Сверены детали, катушки, остатки, профиль и совместимость AMS")}
       </Action>
       {!offered ? (
-        <Action
-          label="Отклонить"
-          danger={"Отказать по заявке " + q.id + "? Причину увидит клиент."}
-          refresh={refresh}
-          submit={(f) =>
-            post(
-              "/operator/quotes/{id}/reject",
-              { reason: val(f, "reason") },
-              q.id,
-            )
-          }
-        >
-          <h3>Запросить исправление</h3>
-          {reason}
-        </Action>
+        <details>
+          <summary>
+            Запросить исправление
+            <Plus size={18} />
+          </summary>
+          <Action
+            label="Отклонить"
+            danger={"Отказать по заявке " + q.id + "? Причину увидит клиент."}
+            refresh={refresh}
+            submit={(f) =>
+              post(
+                "/operator/quotes/{id}/reject",
+                { reason: val(f, "reason") },
+                q.id,
+              )
+            }
+          >
+            {reason}
+          </Action>
+        </details>
       ) : q.reservationId ? (
         <Action
           label="Освободить резерв"

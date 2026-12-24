@@ -32,6 +32,9 @@ func Routes() []Route {
 	return []Route{
 		{"/model-versions/{id}/confirm", "guest", 200, confirm},
 		{"/operator/printers", "administrator", 201, createPrinter},
+		{"/operator/materials", "administrator", 200, listMaterials},
+		{"/operator/materials", "administrator", 201, saveMaterial},
+		{"/operator/materials/{id}", "administrator", 200, saveMaterial},
 		{"/operator/profiles", "administrator", 201, createProfile},
 		{"/operator/spools", "administrator", 201, createSpool},
 		{"/operator/tariffs", "administrator", 201, createTariff},
@@ -68,6 +71,9 @@ func Routes() []Route {
 	}
 }
 func (op Route) Method() string {
+	if op.Path == "/operator/materials" && op.Status == 200 {
+		return "GET"
+	}
 	switch op.Path {
 	case "/quotes/{id}", "/operator/quotes/{id}", "/quote-versions/{id}", "/orders", "/orders/{id}", "/operator/orders/{id}", "/operator/dashboard", "/catalog":
 		return "GET"

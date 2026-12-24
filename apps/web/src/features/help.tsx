@@ -1,7 +1,7 @@
 "use client";
+import { MaterialGuide } from "./material-guide";
 import { useState } from "react";
-import { get, guest } from "@/shared/api";
-import { Title, useRead } from "@/shared/ui";
+import { Title } from "@/shared/ui";
 import { support, type S } from "@/shared/core";
 export type Spool = S["AvailableSpool"];
 export const palette = [
@@ -42,21 +42,19 @@ export function tint(color: string) {
   const s = colorKey(color);
   return /^(#[a-f\d]{6}|[a-z]+)$/i.test(s) ? s : "#aaa";
 }
-export function Help({
-  url,
+export function PlasticPicker({
   spools,
   choose,
   selected,
 }: {
-  url: string;
   spools: Spool[];
   selected?: Spool;
-  choose?: (s: Spool) => void;
+  choose: (s: Spool) => void;
 }) {
   const types = [...new Set(spools.map((s) => s.material))].sort();
   const [type, setType] = useState(selected?.material || "");
   const material = types.includes(type) ? type : types[0];
-  return url === "/materials" ? (
+  return (
     <>
       {!spools.length ? (
         <p>Нет доступных катушек. Обновите каталог позже.</p>
@@ -74,28 +72,19 @@ export function Help({
             <h3>Цвет</h3>
             <div className="plastic-colors">
               {colorsFor(spools, material, selected).map((s) => {
-                const content = (
-                  <>
-                    <span
-                      className="swatch"
-                      style={{ background: tint(s.color) }}
-                    />
-                    {s.color}
-                  </>
-                );
-                return choose ? (
+                return (
                   <button
                     key={s.id}
                     className="outlined"
                     aria-pressed={s.id === selected?.id}
                     onClick={() => choose(s)}
                   >
-                    {content}
+                    <span
+                      className="swatch"
+                      style={{ background: tint(s.color) }}
+                    />
+                    {s.color}
                   </button>
-                ) : (
-                  <div className="line" key={s.id}>
-                    {content}
-                  </div>
                 );
               })}
             </div>
@@ -107,6 +96,11 @@ export function Help({
         отличаться. Возможность многоцветной печати проверит мастерская.
       </p>
     </>
+  );
+}
+export function Help({ url }: { url: string }) {
+  return url === "/materials" ? (
+    <MaterialGuide />
   ) : (
     <>
       <ol>
@@ -144,19 +138,13 @@ export function Help({
   );
 }
 export function InfoPage({ url }: { url: string }) {
-  const c = useRead(async () => {
-    if (url !== "/materials") return [];
-    await guest();
-    return (await get("/catalog")).spools;
-  });
   return (
     <>
       <Title back="/">
         {url === "/materials" ? "Материалы" : "Как это работает"}
       </Title>
       <section className="panel">
-        {c.info}
-        <Help url={url} spools={c.data || []} />
+        <Help url={url} />
         <a href="/">Загрузить модель</a>
       </section>
     </>

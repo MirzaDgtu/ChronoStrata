@@ -1,7 +1,8 @@
 "use client";
+import { MaterialSettings, MaterialSelect } from "./material-settings";
 import { useState } from "react";
 import { get, post } from "@/shared/api";
-import { Title, Action, Field, val, go, useRead } from "@/shared/ui";
+import { Title, Action, Field, val, useRead } from "@/shared/ui";
 export function Login() {
   return (
     <div style={{ maxWidth: 450, margin: "auto" }}>
@@ -15,7 +16,13 @@ export function Login() {
               password: String(f.get("password")),
             });
             const next = new URLSearchParams(location.search).get("next") || "";
-            go(/^\/operator(\/[a-z0-9-]+)*$/.test(next) ? next : "/operator");
+            const path = next.split(/[?#]/, 1)[0];
+            location.replace(
+              /^\/operator(\/[a-z0-9-]+)*$/.test(path) &&
+                path !== "/operator/login"
+                ? next
+                : "/operator",
+            );
           }}
         >
           <Field name="email" type="email" label="Электронная почта" />
@@ -27,6 +34,7 @@ export function Login() {
 }
 const tabs = {
   printers: "Принтеры",
+  materials: "Материалы",
   profiles: "Профили",
   spools: "Катушки",
   tariffs: "Тарифы",
@@ -73,143 +81,153 @@ export function Settings() {
                   </a>
                 ))}
               </div>
-              <Action
-                label="Создать"
-                submit={async (f) => {
-                  const s = (name: string) => val(f, name),
-                    n = (name: string) => Number(s(name)),
-                    c = (k: string) => Math.round(n(k) * 100);
-                  const name = s("name"),
-                    nozzle = n("nozzle"),
-                    material = s("material");
-                  const result =
-                    tab === "printers"
-                      ? await post("/operator/printers", {
-                          name,
-                          x: n("x"),
-                          y: n("y"),
-                          z: n("z"),
-                          nozzle,
-                        })
-                      : tab === "profiles"
-                        ? await post("/operator/profiles", {
+              {tab === "materials" ? (
+                <MaterialSettings />
+              ) : (
+                <Action
+                  label="Создать"
+                  submit={async (f) => {
+                    const s = (name: string) => val(f, name),
+                      n = (name: string) => Number(s(name)),
+                      c = (k: string) => Math.round(n(k) * 100);
+                    const name = s("name"),
+                      nozzle = n("nozzle"),
+                      material = s("material");
+                    const result =
+                      tab === "printers"
+                        ? await post("/operator/printers", {
                             name,
-                            printerId: s("printerId"),
-                            material,
+                            x: n("x"),
+                            y: n("y"),
+                            z: n("z"),
                             nozzle,
                           })
-                        : tab === "spools"
-                          ? await post("/operator/spools", {
+                        : tab === "profiles"
+                          ? await post("/operator/profiles", {
+                              name,
+                              printerId: s("printerId"),
                               material,
-                              color: s("color"),
-                              milligrams: Math.round(n("grams") * 1000),
+                              nozzle,
                             })
-                          : tab === "staff"
-                            ? await post("/operator/staff", {
-                                email: s("email"),
-                                role:
-                                  s("role") === "administrator"
-                                    ? "administrator"
-                                    : "operator",
-                                password: String(f.get("password")),
+                          : tab === "spools"
+                            ? await post("/operator/spools", {
+                                material,
+                                color: s("color"),
+                                milligrams: Math.round(n("grams") * 1000),
                               })
-                            : await post("/operator/tariffs", {
-                                currency: "RUB",
-                                pricePerKilogram: c("pricePerKilogram"),
-                                machineHourlyRate: c("machineHourlyRate"),
-                                laborHourlyRate: c("laborHourlyRate"),
-                                packaging: c("packaging"),
-                                minimumPartyPrice: c("minimumPartyPrice"),
-                                fixedPaymentFee: c("fixedPaymentFee"),
-                                defectBasisPoints: c("defectBasisPoints"),
-                                marginBasisPoints: c("marginBasisPoints"),
-                                paymentBasisPoints: c("paymentBasisPoints"),
-                                taxBasisPoints: c("taxBasisPoints"),
-                              });
-                  if (tab === "printers")
-                    sessionStorage.setItem("printer", result.id);
-                  set(result.id);
-                }}
-              >
-                {tab === "profiles" && (
-                  <Field
-                    name="printerId"
-                    label="ID принтера"
-                    value={sessionStorage.getItem("printer") || ""}
-                  />
-                )}
-                {["profiles", "printers"].includes(tab) && (
-                  <>
-                    <Field name="name" label="Название" />
+                            : tab === "staff"
+                              ? await post("/operator/staff", {
+                                  email: s("email"),
+                                  role:
+                                    s("role") === "administrator"
+                                      ? "administrator"
+                                      : "operator",
+                                  password: String(f.get("password")),
+                                })
+                              : await post("/operator/tariffs", {
+                                  currency: "RUB",
+                                  pricePerKilogram: c("pricePerKilogram"),
+                                  machineHourlyRate: c("machineHourlyRate"),
+                                  laborHourlyRate: c("laborHourlyRate"),
+                                  packaging: c("packaging"),
+                                  minimumPartyPrice: c("minimumPartyPrice"),
+                                  fixedPaymentFee: c("fixedPaymentFee"),
+                                  defectBasisPoints: c("defectBasisPoints"),
+                                  marginBasisPoints: c("marginBasisPoints"),
+                                  paymentBasisPoints: c("paymentBasisPoints"),
+                                  taxBasisPoints: c("taxBasisPoints"),
+                                });
+                    if (tab === "printers")
+                      sessionStorage.setItem("printer", result.id);
+                    set(result.id);
+                  }}
+                >
+                  {tab === "profiles" && (
                     <Field
-                      name="nozzle"
-                      type="number"
-                      step={0.01}
-                      min={0.1}
-                      max={2}
-                      label="Сопло принтера, мм"
+                      name="printerId"
+                      label="ID принтера"
+                      value={sessionStorage.getItem("printer") || ""}
                     />
-                  </>
-                )}
-                {tab === "printers" &&
-                  ["x", "y", "z"].map((k) => (
-                    <Field
-                      key={k}
-                      name={k}
-                      label={k.toUpperCase() + ", мм"}
-                      type="number"
-                      min={1}
-                      max={2000}
-                    />
-                  ))}
-                {["profiles", "spools"].includes(tab) && (
-                  <Field name="material" label="Материал" />
-                )}
-                {tab === "spools" && (
-                  <>
-                    <Field name="color" label="Цвет или HEX" />
-                    <Field
-                      name="grams"
-                      label="Масса, г (1 г = 1000 мг)"
-                      type="number"
-                      step={0.001}
-                      min={0.001}
-                    />
-                  </>
-                )}
-                {tab === "tariffs" && (
-                  <>
-                    <p>
-                      Валюта RUB. Новый тариф потребует пересчёта прежних
-                      предложений.
-                    </p>
-                    {Object.entries(prices).map(([k, label]) => (
+                  )}
+                  {["profiles", "printers"].includes(tab) && (
+                    <>
+                      <Field name="name" label="Название" />
+                      <Field
+                        name="nozzle"
+                        type="number"
+                        step={0.01}
+                        min={0.1}
+                        max={2}
+                        label="Сопло принтера, мм"
+                      />
+                    </>
+                  )}
+                  {tab === "printers" &&
+                    ["x", "y", "z"].map((k) => (
                       <Field
                         key={k}
                         name={k}
-                        label={label}
+                        label={k.toUpperCase() + ", мм"}
                         type="number"
-                        min={0}
-                        step={0.01}
+                        min={1}
+                        max={2000}
                       />
                     ))}
-                  </>
-                )}
-                {tab === "staff" && (
-                  <>
-                    <Field name="email" type="email" />
-                    <label>
-                      Роль
-                      <select name="role">
-                        <option value="operator">Оператор</option>
-                        <option value="administrator">Администратор</option>
-                      </select>
-                    </label>
-                    <Field name="password" label="Пароль" type="password" />
-                  </>
-                )}
-              </Action>
+                  {["profiles", "spools"].includes(tab) && <MaterialSelect />}
+                  {tab === "spools" && (
+                    <>
+                      <Field name="color" label="Цвет или HEX" />
+                      <Field
+                        name="grams"
+                        label="Масса, г (1 г = 1000 мг)"
+                        type="number"
+                        step={0.001}
+                        min={0.001}
+                      />
+                    </>
+                  )}
+                  {tab === "tariffs" && (
+                    <>
+                      <p>
+                        Валюта RUB. Новый тариф потребует пересчёта прежних
+                        предложений.
+                      </p>
+                      {Object.entries(prices).map(([k, label]) => (
+                        <Field
+                          key={k}
+                          name={k}
+                          label={label}
+                          type="number"
+                          min={0}
+                          step={0.01}
+                        />
+                      ))}
+                    </>
+                  )}
+                  {tab === "staff" && (
+                    <>
+                      <Field name="email" type="email" />
+                      <label>
+                        Роль
+                        <select name="role">
+                          <option value="operator">Оператор</option>
+                          <option value="administrator">Администратор</option>
+                        </select>
+                      </label>
+                      <Field name="password" label="Пароль" type="password" />
+                    </>
+                  )}
+                </Action>
+              )}
               {created && <p>Создано · {created}</p>}
+            </section>
+            <section className="panel">
+              <h2>Фоновые сообщения</h2>
+              <p>
+                В очереди {d.data.queue} · просрочено {d.data.overdue} ·
+                исчерпаны попытки {d.data.dead} · ожидают отправки{" "}
+                {d.data.pendingMail}
+              </p>
             </section>
           </div>
         ))}

@@ -289,6 +289,7 @@ func dashboard(r *request) (any, error) {
 	err := r.row(`SELECT jsonb_build_object(
  'role',$1::text,'paymentOrders',(SELECT coalesce(jsonb_object_agg(p.id,p.order_id),'{}') FROM payments p JOIN sandbox_charges c ON c.payment_id=p.id WHERE p.state='requires_review' OR (c.paid AND p.state='pending')),
  'orders',(SELECT coalesce(jsonb_agg(id),'[]') FROM orders WHERE state NOT IN ('completed','cancelled')),
+ 'printers',(SELECT coalesce(jsonb_agg(jsonb_build_object('id',id,'name',name,'state',state) ORDER BY name),'[]') FROM printers),
  'reviews',(SELECT coalesce(jsonb_agg(id),'[]') FROM quotes WHERE state='pending_operator'),
  'payments',(SELECT coalesce(jsonb_agg(p.id),'[]') FROM payments p JOIN sandbox_charges c ON c.payment_id=p.id WHERE p.state='requires_review' OR (c.paid AND p.state='pending')),
  'dead',(SELECT count(*) FROM messages WHERE state='dead'),

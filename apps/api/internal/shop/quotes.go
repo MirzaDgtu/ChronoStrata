@@ -80,6 +80,8 @@ func confirm(r *request) (any, error) {
 	return object{"id": id, "versionId": r.id, "state": "ready"}, r.exec("UPDATE model_versions SET state='ready' WHERE id=$1", r.id)
 }
 
+const clearanceMM = 2
+
 // Test-only conservative grid. Different parts never share a bed.
 // These numbers are deliberately excluded from live pricing.
 func layout(input quoteRequest, parts []geometry.Part, bed [3]int) (plan, error) {
@@ -112,7 +114,7 @@ func layout(input quoteRequest, parts []geometry.Part, bed [3]int) (plan, error)
 		if min(x, y, z) < 1 || z > bed[2] {
 			return plan{}, conflict
 		}
-		capacity := max((bed[0]/(x+2))*(bed[1]/(y+2)), (bed[1]/(x+2))*(bed[0]/(y+2)))
+		capacity := max((bed[0]/(x+clearanceMM))*(bed[1]/(y+clearanceMM)), (bed[1]/(x+clearanceMM))*(bed[0]/(y+clearanceMM)))
 		if capacity == 0 {
 			return plan{}, conflict
 		}

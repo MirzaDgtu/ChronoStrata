@@ -140,13 +140,48 @@ components:
       type: object
       required: [id, material, color]
       properties:
+        usableSizesMm:
+          description: Usable XYZ dimensions per compatible printer after XY clearance. An empty list means no active profile.
+          type: array
+          items:
+            type: array
+            minItems: 3
+            maxItems: 3
+            items: { type: integer, minimum: 1 }
         id: { $ref: '#/components/schemas/Id' }
         material: { $ref: '#/components/schemas/Text' }
         color: { $ref: '#/components/schemas/Text' }
+    MaterialInput:
+      type: object
+      required: [name, description, properties, advantages, limitations, applications]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 80 }
+        description: { type: string, minLength: 1, maxLength: 1000 }
+        properties: { type: string, minLength: 1, maxLength: 1000 }
+        advantages: { type: string, minLength: 1, maxLength: 1000 }
+        limitations: { type: string, minLength: 1, maxLength: 1000 }
+        applications: { type: string, minLength: 1, maxLength: 1000 }
+    Material:
+      type: object
+      required: [id, name, description, properties, advantages, limitations, applications]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        name: { type: string }
+        description: { type: string }
+        properties: { type: string }
+        advantages: { type: string }
+        limitations: { type: string }
+        applications: { type: string }
+    MaterialList:
+      type: object
+      required: [materials]
+      properties:
+        materials: { type: array, items: { $ref: '#/components/schemas/Material' } }
     Catalog:
       type: object
-      required: [spools]
+      required: [spools, materials]
       properties:
+        materials: { type: array, items: { $ref: '#/components/schemas/Material' } }
         spools: { type: array, items: { $ref: '#/components/schemas/AvailableSpool' } }
     Dashboard:
       type: object
@@ -154,6 +189,15 @@ components:
       properties:
         role: { type: string }
         paymentOrders: { type: object, additionalProperties: { type: string } }
+        printers:
+          type: array
+          items:
+            type: object
+            required: [id, name, state]
+            properties:
+              id: { $ref: '#/components/schemas/Id' }
+              name: { type: string }
+              state: { type: string, enum: [active, inactive, maintenance] }
         orders: { type: array, items: { $ref: '#/components/schemas/Id' } }
         reviews: { type: array, items: { $ref: '#/components/schemas/Id' } }
         payments: { type: array, items: { $ref: '#/components/schemas/Id' } }
@@ -1279,6 +1323,85 @@ paths:
         '400': { $ref: '#/components/responses/Problem' }
         '401': { $ref: '#/components/responses/Problem' }
         '403': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Problem' }
+        '500': { $ref: '#/components/responses/Problem' }
+  /operator/materials:
+    post:
+      operationId: createMaterial
+      summary: Register a material
+      description: Register a material.
+      security: [{ Staff: [] }]
+      x-role: administrator
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MaterialInput' }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Resource' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Problem' }
+        '500': { $ref: '#/components/responses/Problem' }
+    get:
+      operationId: listMaterials
+      summary: List material descriptions
+      description: List material descriptions.
+      security: [{ Staff: [] }]
+      x-role: administrator
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MaterialList' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
+        '500': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Problem' }
+  /operator/materials/{id}:
+    post:
+      operationId: updateMaterial
+      summary: Update a material
+      description: Update a material.
+      security: [{ Staff: [] }]
+      x-role: administrator
+      parameters:
+        - $ref: '#/components/parameters/Id'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MaterialInput' }
+      responses:
+        '200':
+          description: Updated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Resource' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
         '409': { $ref: '#/components/responses/Problem' }
         '422': { $ref: '#/components/responses/Problem' }
         '429': { $ref: '#/components/responses/Problem' }

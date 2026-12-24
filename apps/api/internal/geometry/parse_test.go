@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"encoding/binary"
 	"math"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -19,7 +20,16 @@ func TestBinarySTL(t *testing.T) {
 	if err != nil || m.Parts[0].Size != [3]float64{10, 20, 3} || len(m.Positions) != 9 || len(m.Views) < 2 {
 		t.Fatalf("invalid preview: %v", err)
 	}
-	for _, bad := range [][]byte{b[:133], []byte("PKbroken"), []byte("solid bad")} {
+	copy(b, "STLB ATF 10.13.0.1454 COLOR=\xa0\xa0\xa0\xff")
+	binary.LittleEndian.PutUint16(b[132:], 0x4e73)
+	withAttributes, err := Parse(b)
+	if err != nil {
+		t.Fatalf("binary STL with facet attributes: %v", err)
+	}
+	if !reflect.DeepEqual(withAttributes, m) {
+		t.Fatal("facet attributes changed the imported model")
+	}
+	for _, bad := range [][]byte{b[:133], append(b, 0), []byte("PKbroken"), []byte("solid bad")} {
 		if _, err := Parse(bad); err == nil {
 			t.Fatal("accepted invalid model")
 		}

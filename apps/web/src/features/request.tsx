@@ -16,6 +16,8 @@ import { postalError } from "@/shared/postal";
 import { readDraft, defaultLayer } from "./config";
 import { Quantity } from "./quantity";
 import { Dimensions, gearSize } from "./dimensions";
+import { checkBatch, resizeBatch, undoFit } from "@/shared/fit";
+import { FitNotice } from "./fit-notice";
 import { colorsFor, tint, type Spool } from "./help";
 import { PostalInput } from "./postal-input";
 import { RequestPreview } from "./request-preview";
@@ -159,6 +161,11 @@ function RequestForm({
   const layer = draft.layer ?? defaultLayer;
   const selected = (p: Part) => spools.find((s) => s.id === p.spoolId);
   const material = selected(parts[0])?.material ?? "";
+  const issue = checkBatch(
+    parts,
+    model?.geometry?.parts ?? [{ partId: "demo", sizeMm: gearSize }],
+    spools,
+  );
   const available =
     valid(parts) &&
     parts.every(
@@ -181,6 +188,7 @@ function RequestForm({
         p.partId === part.partId ? { ...p, ...patch } : p,
       ),
       confirmed: "sizeMm" in patch ? false : draft.confirmed,
+      beforeFit: "sizeMm" in patch ? undefined : draft.beforeFit,
     });
   }
   function choose(material: string, part?: Part, spool?: Spool) {
@@ -211,7 +219,7 @@ function RequestForm({
         onSubmit={(e) => {
           e.preventDefault();
           const f = new FormData(e.currentTarget);
-          if (!available || !consented) return;
+          if (issue || !available || !consented) return;
           a.run(async () => {
             const error = postalError(String(f.get("Индекс"))) || phoneMessage;
             if (error) throw Error(error);
@@ -493,6 +501,25 @@ function RequestForm({
               </div>
             );
           })}
+          <FitNotice
+            issue={issue}
+            disabled={a.busy}
+            apply={(sizes) =>
+              save({ ...draft, ...resizeBatch(draft.parts, parts, sizes) })
+            }
+          />
+          {draft.beforeFit && (
+            <button
+              type="button"
+              className="outlined fit-undo"
+              disabled={a.busy}
+              onClick={() =>
+                save({ ...draft, ...undoFit(draft.parts, draft.beforeFit!) })
+              }
+            >
+              Отменить подгонку
+            </button>
+          )}
           <button
             type="button"
             className="outlined preview-button"
@@ -541,7 +568,7 @@ function RequestForm({
           </div>
           <button
             className="primary"
-            disabled={a.busy || !available || !consented}
+            disabled={a.busy || !!issue || !available || !consented}
           >
             Отправить заявку
           </button>

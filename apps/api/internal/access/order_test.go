@@ -170,6 +170,10 @@ func runOrder(t *testing.T, scenario string) {
 		call("POST", pay, guest, "late", "", 200)
 		got := inspect()
 		dash := call("GET", "/operator/dashboard", op, "", "", 200)
+		machines := dash["printers"].([]any)
+		if len(machines) != 1 || machines[0].(map[string]any)["id"] != printer || machines[0].(map[string]any)["name"] != "pilot" {
+			t.Fatalf("unexpected printers %v", machines)
+		}
 		if dash["role"] != "administrator" || dash["paymentOrders"].(map[string]any)[pid] != id {
 			t.Fatal("missing payment lookup")
 		}

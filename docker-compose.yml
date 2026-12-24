@@ -1,5 +1,29 @@
 services:
+  web:
+    profiles: ["app"]
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+      args:
+        NEXT_PUBLIC_MAX_UPLOAD_BYTES: ${MAX_UPLOAD_BYTES:-33554432}
+        NEXT_PUBLIC_SUPPORT: ${NEXT_PUBLIC_SUPPORT:-}
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      API_ORIGIN: http://api:8080
+    ports:
+      - "127.0.0.1:${WEB_PORT:-3011}:3000"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/"]
+      interval: 10s
+      timeout: 4s
+      start_period: 10s
+      retries: 5
+
   api:
+    restart: unless-stopped
     profiles: ["app"]
     build: ./apps/api
     ports:
@@ -27,6 +51,7 @@ services:
     stop_grace_period: 15s
 
   postgres:
+    restart: unless-stopped
     image: postgres:17-alpine
     environment:
       POSTGRES_DB: chronostrata
@@ -43,6 +68,7 @@ services:
       retries: 30
 
   s3:
+    restart: unless-stopped
     image: &minio-image ghcr.io/coollabsio/minio@sha256:69b55a1c1c5dc285ce04db96689f5b2102317fc77a50680a1874ca6efd1c87f9
     command: server /data
     environment: &s3-env

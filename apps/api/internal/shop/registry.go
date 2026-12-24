@@ -68,8 +68,16 @@ func createSpool(r *request) (any, error) {
 }
 
 func catalog(r *request) (any, error) {
-	var rows json.RawMessage
-	err := r.row(`SELECT COALESCE(jsonb_agg(jsonb_build_object('id',id,'material',material,'color',color) ORDER BY id),'[]')
- FROM spools WHERE active AND remaining_milligrams>0`).Scan(&rows)
-	return object{"spools": rows}, err
+	var rows, materials json.RawMessage
+	err := r.row(`WITH volumes AS (
+ SELECT pr.material, jsonb_agg(DISTINCT ARRAY[p.build_x_mm-$1::int,p.build_y_mm-$1::int,p.build_z_mm]) AS sizes
+ FROM printers p JOIN print_profiles pr ON pr.printer_id=p.id AND pr.nozzle=p.nozzle_mm
+ WHERE p.state='active' AND p.build_x_mm>$1 AND p.build_y_mm>$1
+ GROUP BY pr.material
+)
+ SELECT COALESCE(jsonb_agg(jsonb_build_object('id',s.id,'material',s.material,'color',s.color,
+ 'usableSizesMm',COALESCE(v.sizes,'[]')) ORDER BY s.id),'[]'), (`+materialsSQL+`)
+ FROM spools s LEFT JOIN volumes v ON v.material=s.material
+ WHERE s.active AND s.remaining_milligrams>0`, clearanceMM).Scan(&rows, &materials)
+	return object{"spools": rows, "materials": materials}, err
 }

@@ -592,6 +592,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/operator/materials": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List material descriptions
+         * @description List material descriptions.
+         */
+        get: operations["listMaterials"];
+        put?: never;
+        /**
+         * Register a material
+         * @description Register a material.
+         */
+        post: operations["createMaterial"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/operator/materials/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Update a material
+         * @description Update a material.
+         */
+        post: operations["updateMaterial"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/operator/spools": {
         parameters: {
             query?: never;
@@ -1025,11 +1069,34 @@ export interface components {
             reason: components["schemas"]["Text"];
         };
         AvailableSpool: {
+            /** @description Usable XYZ dimensions per compatible printer after XY clearance. An empty list means no active profile. */
+            usableSizesMm?: number[][];
             id: components["schemas"]["Id"];
             material: components["schemas"]["Text"];
             color: components["schemas"]["Text"];
         };
+        MaterialInput: {
+            name: string;
+            description: string;
+            properties: string;
+            advantages: string;
+            limitations: string;
+            applications: string;
+        };
+        Material: {
+            id: components["schemas"]["Id"];
+            name: string;
+            description: string;
+            properties: string;
+            advantages: string;
+            limitations: string;
+            applications: string;
+        };
+        MaterialList: {
+            materials: components["schemas"]["Material"][];
+        };
         Catalog: {
+            materials: components["schemas"]["Material"][];
             spools: components["schemas"]["AvailableSpool"][];
         };
         Dashboard: {
@@ -1037,6 +1104,12 @@ export interface components {
             paymentOrders?: {
                 [key: string]: string;
             };
+            printers?: {
+                id: components["schemas"]["Id"];
+                name: string;
+                /** @enum {string} */
+                state: "active" | "inactive" | "maintenance";
+            }[];
             orders: components["schemas"]["Id"][];
             reviews: components["schemas"]["Id"][];
             payments: components["schemas"]["Id"][];
@@ -2340,6 +2413,106 @@ export interface operations {
             400: components["responses"]["Problem"];
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
+        };
+    };
+    listMaterials: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MaterialList"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
+        };
+    };
+    createMaterial: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MaterialInput"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Resource"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
+        };
+    };
+    updateMaterial: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MaterialInput"];
+            };
+        };
+        responses: {
+            /** @description Updated */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Resource"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
             409: components["responses"]["Problem"];
             422: components["responses"]["Problem"];
             429: components["responses"]["Problem"];

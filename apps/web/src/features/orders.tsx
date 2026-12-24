@@ -11,7 +11,8 @@ import {
 } from "./customer-details";
 import { Summary } from "./offers";
 import { Payment } from "./payment";
-import { Jobs, Production, Quality } from "./production";
+import { Quality } from "./production";
+import { Manufacturing } from "./manufacturing";
 import { Shipping } from "./shipping";
 const titles = {
   guest: "Заказ",
@@ -44,6 +45,51 @@ export function Details({
       !["cancelled", "completed", "manual_review"].includes(o.state) &&
       (mode !== "payment" || o.paymentState === "pending"),
   );
+  if (mode === "staff" || mode === "job")
+    return (
+      <>
+        {info}
+        {o && (
+          <Manufacturing o={o} job={job} refresh={refresh}>
+            {mode === "staff" &&
+              ["queued", "in_production", "quality_control"].includes(
+                o.state,
+              ) && (
+                <details>
+                  <summary>Перенести срок</summary>
+                  <Action
+                    label="Сообщить о переносе"
+                    refresh={refresh}
+                    submit={(f) =>
+                      post(
+                        "/operator/orders/{id}/delay",
+                        {
+                          shipAt: new Date(val(f, "shipAt")).toISOString(),
+                          contact: val(f, "contact"),
+                          reason: val(f, "reason"),
+                        },
+                        id,
+                      )
+                    }
+                  >
+                    <Field
+                      name="shipAt"
+                      label="Новый срок (местное время)"
+                      type="datetime-local"
+                    />
+                    <Field name="contact" label="Контакт" />
+                    {reason}
+                  </Action>
+                </details>
+              )}
+            {mode === "staff" &&
+              ["awaiting_payment", "queued"].includes(o.state) && (
+                <Cancel o={o} staff refresh={refresh} />
+              )}
+          </Manufacturing>
+        )}
+      </>
+    );
   if (mode === "guest")
     return (
       <>
@@ -76,9 +122,7 @@ export function Details({
     );
   return (
     <>
-      <Title back={mode === "staff" ? root : path}>
-        {titles[mode] + " " + short(id)}
-      </Title>
+      <Title back={path}>{titles[mode] + " " + short(id)}</Title>
       {info}
       {o && (
         <div className="workspace">
@@ -114,15 +158,6 @@ export function Details({
                 {staff && (
                   <a href={"/operator/payments?order=" + id}>Сверка платежа</a>
                 )}
-                {mode === "staff" && <Jobs o={o} />}
-                {mode === "job" && (
-                  <Production
-                    key={JSON.stringify(o.jobs)}
-                    job={job!}
-                    o={o}
-                    refresh={refresh}
-                  />
-                )}
                 {mode === "quality" && <Quality o={o} refresh={refresh} />}
                 {mode === "shipping" && <Shipping o={o} refresh={refresh} />}
                 {staff &&
@@ -138,37 +173,6 @@ export function Details({
                     <a className="primary" href={path + "/shipping"}>
                       Отправка
                     </a>
-                  )}
-                {mode === "staff" &&
-                  ["queued", "in_production", "quality_control"].includes(
-                    o.state,
-                  ) && (
-                    <details>
-                      <summary>Перенести срок</summary>
-                      <Action
-                        label="Сообщить о переносе"
-                        refresh={refresh}
-                        submit={(f) =>
-                          post(
-                            "/operator/orders/{id}/delay",
-                            {
-                              shipAt: new Date(val(f, "shipAt")).toISOString(),
-                              contact: val(f, "contact"),
-                              reason: val(f, "reason"),
-                            },
-                            id,
-                          )
-                        }
-                      >
-                        <Field
-                          name="shipAt"
-                          label="Новый срок (местное время)"
-                          type="datetime-local"
-                        />
-                        <Field name="contact" label="Контакт" />
-                        {reason}
-                      </Action>
-                    </details>
                   )}
                 <h3>История</h3>
                 {o.history.map((x, i) => (

@@ -18,9 +18,19 @@ import { PaintTools, type Tool } from "./paint-tools";
 import { useReduction } from "./reduce-dialog";
 import { saveModel } from "./download";
 import { Scene } from "./model";
+import { checkBatch, resizeBatch, undoFit } from "@/shared/fit";
+import { FitNotice } from "./fit-notice";
 import { Quantity } from "./quantity";
 import { Dimensions, formatSize, gearSize } from "./dimensions";
-import { Help, colorsFor, palette, labels, tint, type Spool } from "./help";
+import {
+  Help,
+  PlasticPicker,
+  colorsFor,
+  palette,
+  labels,
+  tint,
+  type Spool,
+} from "./help";
 import { get, post, guest } from "@/shared/api";
 import { limit, status, valid, type S, type Part } from "@/shared/core";
 import { Title, useAction, useRead, go } from "@/shared/ui";
@@ -114,6 +124,7 @@ export default function Config({ id }: { id?: string }) {
 }
 export const defaultLayer = "На усмотрение мастера";
 type Draft = {
+  beforeFit?: Pick<Part, "partId" | "sizeMm">[];
   printView?: boolean;
   confirmed?: boolean;
   layer?: string;
@@ -193,6 +204,7 @@ function Editor({
     chosen = spools.find((s) => s.id === active?.spoolId);
   const ready = m?.state === "ready",
     filtered = rows.filter((p) => !draft.excluded.includes(p.partId));
+  const issue = checkBatch(filtered, parts, spools);
   function save(patch: Partial<Draft>) {
     const next = { ...draft, ...patch };
     update(next);
@@ -267,7 +279,17 @@ function Editor({
       async () => {
         const f = await prepare(selected, limit);
         if (!f) return;
-        if (!/\.(stl|3mf)$/i.test(f.name) || !f.size || f.size > limit)
+        if (f.size > limit)
+          throw Error(
+            "Файл занимает " +
+              (f.size / 1048576).toLocaleString("ru", {
+                maximumFractionDigits: 2,
+              }) +
+              " МиБ. Лимит — " +
+              limit / 1048576 +
+              " МиБ. Упростите сетку или экспортируйте модель в бинарный STL.",
+          );
+        if (!/\.(stl|3mf)$/i.test(f.name) || !f.size)
           throw Error(
             "Выберите один STL или 3MF до " + limit / 1048576 + " МиБ",
           );
@@ -347,17 +369,19 @@ function Editor({
       (id) =>
         !spools.some((s) => s.id === id && s.material === chosen?.material),
     ) || filtered.some((p) => !spools.some((s) => s.id === p.spoolId));
-  const hint = !m
-    ? "В заявке будет шестерня из примера. Для другой детали загрузите свою модель."
-    : m.state === "rejected"
-      ? "Загрузите исправленный файл."
-      : !ready
-        ? m.state === "awaiting_confirmation"
-          ? "Проверьте габариты и отметьте «Размеры верны» под моделью."
-          : "Дождитесь проверки модели."
-        : !valid(filtered) || missing
-          ? "Проверьте состав партии, материал и количество для каждой части."
-          : "На следующем шаге заполните заявку. Стоимость и срок подтвердит мастер.";
+  const hint = issue
+    ? "Проверьте габариты и материал под моделью."
+    : !m
+      ? "В заявке будет шестерня из примера. Для другой детали загрузите свою модель."
+      : m.state === "rejected"
+        ? "Загрузите исправленный файл."
+        : !ready || draft.confirmed === false
+          ? ready || m.state === "awaiting_confirmation"
+            ? "Проверьте габариты и отметьте «Размеры верны» под моделью."
+            : "Дождитесь проверки модели."
+          : !valid(filtered) || missing
+            ? "Проверьте состав партии, материал и количество для каждой части."
+            : "На следующем шаге заполните заявку. Стоимость и срок подтвердит мастер.";
   return (
     <>
       <div
@@ -371,6 +395,7 @@ function Editor({
         }}
       >
         <section className="model">
+          {a.feedback}
           <Scene
             key={
               previewRetry +
@@ -382,7 +407,7 @@ function Editor({
               uploading || m?.state === "uploaded" || m?.state === "processing"
             }
             geometry={m?.geometry}
-            sizes={rows}
+            sizes={original ? undefined : rows}
             colors={example ? [palette[sample]] : original ? sources : colors}
             index={original ? undefined : index}
             visible={see}
@@ -525,6 +550,20 @@ function Editor({
               )}
             </div>
           )}
+          <FitNotice
+            issue={issue}
+            disabled={a.busy}
+            apply={(sizes) => save(resizeBatch(rows, filtered, sizes))}
+          />
+          {draft.beforeFit && (
+            <button
+              className="outlined fit-undo"
+              disabled={a.busy}
+              onClick={() => save(undoFit(rows, draft.beforeFit!))}
+            >
+              Отменить подгонку
+            </button>
+          )}
           <div className="dimensions">
             <div>
               <Ruler />
@@ -540,6 +579,8 @@ function Editor({
                       parts: rows.map((r, i) =>
                         i === index ? { ...r, sizeMm } : r,
                       ),
+                      beforeFit: undefined,
+                      printView: true,
                       confirmed: false,
                     })
                   }
@@ -556,6 +597,7 @@ function Editor({
                 disabled={
                   a.busy ||
                   !visible ||
+                  !!issue ||
                   (!!m &&
                     m.state !== "awaiting_confirmation" &&
                     !(ready && draft.confirmed === false))
@@ -665,7 +707,7 @@ function Editor({
           </div>
           <div className="material-field">
             <h3>Материал</h3>
-            <button className="material" onClick={() => open("/materials")}>
+            <button className="material" onClick={() => open("#plastic")}>
               <Cable />
               <span>
                 <b>{chosen?.material || (m ? "Выберите катушку" : "PLA")}</b>
@@ -758,14 +800,18 @@ function Editor({
               <p role="alert">Введите целое количество от 1 до 100.</p>
             )}
           <div className="action">
-            {a.feedback}
             <button
               className="primary"
               id="request"
               aria-describedby="request-hint"
               disabled={
                 a.busy ||
-                (!!m && (!ready || !valid(filtered) || missing)) ||
+                !!issue ||
+                (!!m &&
+                  (!ready ||
+                    draft.confirmed === false ||
+                    !valid(filtered) ||
+                    missing)) ||
                 !Number.isInteger(quantity) ||
                 quantity < 1 ||
                 quantity > 100
@@ -793,6 +839,7 @@ function Editor({
       </div>
       {reductionDialog}
       <dialog
+        className={help === "/materials" ? "guide-dialog" : undefined}
         ref={dialog}
         onCancel={(e) => {
           e.preventDefault();
@@ -806,14 +853,17 @@ function Editor({
         >
           <X />
         </button>
-        <h2>{help === "/materials" ? "Материалы" : "Как это работает"}</h2>
-        <Help
-          key={help}
-          selected={chosen}
-          url={help}
-          spools={spools}
-          choose={pick}
-        />
+        {help === "#plastic" ? (
+          <>
+            <h2>Пластик и цвет</h2>
+            <PlasticPicker selected={chosen} spools={spools} choose={pick} />
+          </>
+        ) : (
+          <>
+            <h2>{help === "/materials" ? "Материалы" : "Как это работает"}</h2>
+            <Help url={help} />
+          </>
+        )}
       </dialog>
     </>
   );

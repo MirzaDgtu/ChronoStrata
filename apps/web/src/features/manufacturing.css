@@ -1,0 +1,161 @@
+.manufacturing {
+  padding-top: 26px;
+  min-width: 0;
+}
+.manufacturing .intro {
+  margin-block: 14px;
+}
+.manufacturing .order-state {
+  margin-bottom: 18px;
+  gap: 16px;
+}
+.order-state strong {
+  padding: 7px 12px;
+  background: var(--raised, #f2f3f5);
+  border-radius: 9px;
+}
+.manufacturing .shift-nav [role="tablist"] {
+  max-width: 100%;
+  overflow-x: auto;
+  gap: 26px;
+  scroll-padding: 8px;
+}
+.manufacturing .shift-nav button {
+  white-space: nowrap;
+  flex: none;
+}
+.manufacturing .shift-nav button:focus-visible {
+  outline-offset: -3px;
+}
+.manufacturing .panel {
+  gap: 18px;
+  align-self: start;
+}
+.manufacturing .print-settings {
+  padding: 0;
+}
+.manufacturing .print-specs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+.manufacturing .stack,
+.manufacturing .workspace {
+  min-width: 0;
+}
+.manufacturing .model-files {
+  padding: 16px 22px;
+  display: grid;
+  gap: 12px;
+  border-top: 1px solid var(--line);
+}
+.manufacturing .model-files:empty {
+  display: none;
+}
+.part-files {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.part-files a:not(.outlined) {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.bed-list h2 {
+  margin: 12px 0 16px;
+}
+.bed-row {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 1fr 1.4fr 1fr 1fr 1fr;
+  gap: 12px;
+  padding: 16px 0;
+  border-top: 1px solid var(--line);
+}
+.bed-row small,
+.bed-progress dt {
+  display: block;
+  color: var(--muted);
+  font-size: 14px;
+}
+.bed-row span:last-child {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: end;
+}
+.bed-failed {
+  color: var(--warning, #b83113);
+}
+.bed-progress {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  margin: 0;
+  padding: 14px;
+  background: var(--raised, #f2f3f5);
+  border-radius: 12px;
+}
+.bed-progress dd {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 750;
+}
+.job-panel small {
+  color: var(--muted);
+  line-height: 1.5;
+}
+.job-panel .print-settings {
+  border-top: 1px solid var(--line);
+  padding-top: 18px;
+}
+@media (max-width: 900px) {
+  .bed-row {
+    grid-template-columns: 1fr 1fr;
+    font-size: 14px;
+  }
+  .bed-row span:last-child {
+    justify-content: start;
+  }
+  .manufacturing .shift-nav [role="tablist"] {
+    gap: 20px;
+    justify-content: start;
+  }
+  .manufacturing .shift-nav button {
+    font-size: 15px;
+  }
+  .manufacturing .print-detail .stage:not(:fullscreen) {
+    min-height: 280px;
+  }
+  .manufacturing .model-files {
+    padding: 16px;
+  }
+  .manufacturing .order-state {
+    font-size: 14px;
+    gap: 10px;
+  }
+}
+
+.manufacturing .specs details summary:after {
+  content: "+";
+  margin-left: auto;
+}
+.manufacturing .specs details[open] summary:after {
+  content: "−";
+}
+.manufacturing .specs details summary:has(svg):after {
+  display: none;
+}
+.manufacturing .order-state a {
+  margin-left: auto;
+}
+.manufacturing .bed-list {
+  scroll-margin-top: 28px;
+}
+@media (max-width: 900px) {
+  .manufacturing .recording .job-panel {
+    grid-row: 1;
+  }
+  .manufacturing .order-state a {
+    margin-left: 0;
+  }
+}

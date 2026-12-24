@@ -1,0 +1,64 @@
+﻿.batch-panel {
+  align-self: start;
+}
+.batch-panel .panel-title {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.batch-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 14px;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--line);
+}
+.batch-row span {
+  display: block;
+  margin-top: 4px;
+}
+.batch-row small,
+.batch-panel small {
+  color: var(--muted);
+}
+.batch-row b {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+}
+.batch summary,
+.batch-panel summary,
+.review-panel summary {
+  min-height: 48px;
+}
+.batch p,
+.batch-panel details p,
+.review-panel details p {
+  white-space: pre-line;
+  margin: 0 0 10px;
+}
+.batch-panel > details,
+.review-panel > details,
+.batch details {
+  border-bottom: 1px solid var(--line);
+}
+.batch-panel > .batch + details {
+  margin-top: -16px;
+}
+.review-panel {
+  align-self: start;
+  gap: 16px;
+}
+.review-panel > .outlined {
+  align-self: start;
+}
+.review-panel .review-price {
+  display: grid;
+  gap: 8px;
+}
+.review-panel .review-price p {
+  color: var(--muted);
+  font-size: 14px;
+}
+.quote-queue .batch {
+  max-width: 680px;
+}

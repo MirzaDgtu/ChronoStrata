@@ -109,8 +109,10 @@ export function Header() {
                 onClick={() =>
                   remove("/operator/sessions")
                     .then(() => {
-                      sessionStorage.removeItem("printer");
-                      go("/operator/login");
+                      try {
+                        sessionStorage.removeItem("printer");
+                      } catch {}
+                      location.replace("/operator/login");
                     })
                     .catch(() => alert("Не удалось завершить сеанс"))
                 }

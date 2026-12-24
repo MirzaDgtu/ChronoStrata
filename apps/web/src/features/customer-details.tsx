@@ -59,6 +59,22 @@ export function PrintDetails({
   q: Offer;
   order?: boolean;
 }) {
+  return (
+    <section className="model print-detail customer-details">
+      <PrintScene q={q} />
+      <PrintSettings q={q} order={order} />
+    </section>
+  );
+}
+export function PrintSettings({
+  q,
+  order = true,
+  bed,
+}: {
+  q: Offer;
+  order?: boolean;
+  bed?: NonNullable<Order["jobs"]>[number];
+}) {
   const lines = q.request.requirements?.split("\n") ?? [];
   const layer = lines.find((line) => line.startsWith("Толщина слоя:"));
   const notes = lines
@@ -71,74 +87,71 @@ export function PrintDetails({
         ),
     );
   return (
-    <section className="model print-detail customer-details">
-      <PrintScene q={q} />
-      <div className="print-settings stack">
-        <h2 className="line">
-          <Box />
-          Параметры печати
-        </h2>
-        {q.request.parts.map((p, i) => {
-          const size =
-            p.sizeMm ??
-            q.geometry?.parts?.find((x) => x.partId === p.partId)?.sizeMm;
-          return (
-            <div key={p.partId}>
-              {q.request.parts.length > 1 && <h3>Деталь {i + 1}</h3>}
-              <dl className="print-specs">
+    <div className="print-settings stack">
+      <h2 className="line">
+        <Box />
+        Параметры печати
+      </h2>
+      {q.request.parts.map((p, i) => {
+        const item = bed?.parts?.find((part) => part.partId === p.partId);
+        if (bed && !item) return null;
+        const size =
+          p.sizeMm ??
+          q.geometry?.parts?.find((x) => x.partId === p.partId)?.sizeMm;
+        return (
+          <div key={p.partId}>
+            {q.request.parts.length > 1 && <h3>Деталь {i + 1}</h3>}
+            <dl className="print-specs">
+              <div>
+                <dt>Материал</dt>
+                <dd>{spool(q, p.spoolId)[0] || "Не указан"}</dd>
+              </div>
+              <div>
+                <dt>Цвет</dt>
+                <dd>
+                  {[p.spoolId, ...(p.paint?.spools ?? [])].map((id) => {
+                    const name = spool(q, id)[1];
+                    return (
+                      <span className="print-color" key={id}>
+                        {name && <i style={{ backgroundColor: tint(name) }} />}
+                        {name || "Не указан"}
+                      </span>
+                    );
+                  })}
+                </dd>
+              </div>
+              <div>
+                <dt>{bed ? "На столе" : "Количество"}</dt>
+                <dd>{item?.quantity ?? p.quantity} шт.</dd>
+              </div>
+              {size?.length === 3 && (
                 <div>
-                  <dt>Материал</dt>
-                  <dd>{spool(q, p.spoolId)[0] || "Не указан"}</dd>
+                  <dt>Размеры</dt>
+                  <dd>{formatSize(size)} мм</dd>
                 </div>
-                <div>
-                  <dt>Цвет</dt>
-                  <dd>
-                    {[p.spoolId, ...(p.paint?.spools ?? [])].map((id) => {
-                      const name = spool(q, id)[1];
-                      return (
-                        <span className="print-color" key={id}>
-                          {name && (
-                            <i style={{ backgroundColor: tint(name) }} />
-                          )}
-                          {name || "Не указан"}
-                        </span>
-                      );
-                    })}
-                  </dd>
-                </div>
-                <div>
-                  <dt>Количество</dt>
-                  <dd>{p.quantity} шт.</dd>
-                </div>
-                {size?.length === 3 && (
-                  <div>
-                    <dt>Размеры</dt>
-                    <dd>{formatSize(size)} мм</dd>
-                  </div>
-                )}
-              </dl>
-            </div>
-          );
-        })}
-        {layer && <p>{layer}</p>}
-        {(!!notes.length || !order) && (
-          <details>
-            <summary>
-              {order ? "Пожелания к печати" : "Данные заявки"}
-              <ChevronDown />
-            </summary>
-            {notes.map((line, i) => (
-              <p key={i}>{line}</p>
-            ))}
-            {!order && <p>{q.request.email}</p>}
-          </details>
-        )}
-      </div>
-    </section>
+              )}
+            </dl>
+          </div>
+        );
+      })}
+      {layer && <p>{layer}</p>}
+      {(!!notes.length || !order) && (
+        <details>
+          <summary>
+            {order ? "Пожелания к печати" : "Данные заявки"}
+            <ChevronDown />
+          </summary>
+          {notes.map((line, i) => (
+            <p key={i}>{line}</p>
+          ))}
+          {!order && <p>{q.request.email}</p>}
+        </details>
+      )}
+    </div>
   );
 }
 
-function Costs({
+export function Costs({
   total,
   estimate = false,
   refund,

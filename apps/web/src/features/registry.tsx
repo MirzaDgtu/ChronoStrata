@@ -13,6 +13,8 @@ import {
 import { Title, useRead, go } from "@/shared/ui";
 import { MyRequests } from "./my-requests";
 import { Payments } from "./payment";
+import { QuoteQueue } from "./quote-queue";
+import { Shift } from "./shift";
 async function group<T>(
   ids: string[],
   load: (id: string) => Promise<T>,
@@ -76,7 +78,7 @@ export function Registry({ mode = "guest" }: { mode?: keyof typeof titles }) {
             throw error;
           });
     const quotes = await group<Offer>(
-      shift || !staff || mode === "quotes" ? d?.reviews || g?.quotes || [] : [],
+      !staff || mode === "quotes" ? d?.reviews || g?.quotes || [] : [],
       (id) => get(staff ? "/operator/quotes/{id}" : "/quotes/{id}", id),
       errors,
     );
@@ -98,6 +100,31 @@ export function Registry({ mode = "guest" }: { mode?: keyof typeof titles }) {
       at: new Date().toISOString(),
     };
   });
+  if (shift)
+    return (
+      <>
+        <Title
+          extra={
+            <button className="outlined" onClick={refresh}>
+              Обновить
+            </button>
+          }
+        >
+          Смена
+        </Title>
+        {info}
+        {data?.d && (
+          <Shift
+            dashboard={data.d}
+            orders={data.orders}
+            at={data.at}
+            errors={data.errors}
+          >
+            <Activity d={data.d} />
+          </Shift>
+        )}
+      </>
+    );
   if (!staff)
     return (
       <>
@@ -140,7 +167,7 @@ export function Registry({ mode = "guest" }: { mode?: keyof typeof titles }) {
           {data.errors.map((id) => (
             <p key={id}>Не удалось получить {id}. Обновите список.</p>
           ))}
-          {data.d && (shift || mode === "payments") && (
+          {data.d && mode === "payments" && (
             <section className="panel">
               <h2>Сверка · {data.d.payments.length}</h2>
               {data.d.payments.map((id) => (
@@ -153,18 +180,19 @@ export function Registry({ mode = "guest" }: { mode?: keyof typeof titles }) {
                   Платёж {id}
                 </a>
               ))}
-              {mode === "payments" && <Payments />}
+              <Payments />
             </section>
           )}
-          {mode !== "payments" && (
-            <Lists
-              mode={mode}
-              root={root}
-              orders={data.orders}
+          {mode === "quotes" ? (
+            <QuoteQueue
               quotes={data.quotes}
+              incomplete={!!data.errors.length}
             />
+          ) : (
+            mode !== "payments" && (
+              <Lists mode={mode} root={root} orders={data.orders} />
+            )
           )}
-          {shift && data.d && <Activity d={data.d} />}
         </div>
       )}
     </>
@@ -172,56 +200,49 @@ export function Registry({ mode = "guest" }: { mode?: keyof typeof titles }) {
 }
 function Activity({ d }: { d: S["Dashboard"] }) {
   return (
-    <section className="panel">
-      <h2>Фоновые сообщения</h2>
-      <p>
-        В очереди {d.queue} · просрочено {d.overdue} · исчерпаны попытки{" "}
-        {d.dead} · ожидают отправки {d.pendingMail}
-      </p>
-      <details>
-        <summary>Локальная почта · {d.mail.length}</summary>
-        {d.mail.map((item, i) => {
-          const body = item.body as Record<string, string>;
-          return (
-            <p key={i}>
-              {item.topic === "offer" ? (
-                <a href={"/quotes/" + body.quoteId}>
-                  Предложение {short(body.quoteId)} · нужен вход гостя
-                </a>
-              ) : item.topic === "tracking" ? (
-                "Трек отправлен"
-              ) : item.topic === "delay" ? (
-                "Перенос"
-              ) : (
-                "Уведомление"
-              )}{" "}
-              · ***
-            </p>
-          );
-        })}
-      </details>
-    </section>
+    <details>
+      <summary>Локальная почта · {d.mail.length}</summary>
+      {d.mail.map((item, i) => {
+        const body = item.body as Record<string, string>;
+        return (
+          <p key={i}>
+            {item.topic === "offer" ? (
+              <a href={"/quotes/" + body.quoteId}>
+                Предложение {short(body.quoteId)} · нужен вход гостя
+              </a>
+            ) : item.topic === "tracking" ? (
+              "Трек отправлен"
+            ) : item.topic === "delay" ? (
+              "Перенос"
+            ) : (
+              "Уведомление"
+            )}{" "}
+            · ***
+          </p>
+        );
+      })}
+    </details>
   );
 }
 function Lists({
   mode,
   orders,
-  quotes,
   root,
 }: {
   mode: keyof typeof titles;
   orders: Order[];
-  quotes: Offer[];
   root: string;
 }) {
   const key = "filter" + mode;
-  const [text, set] = useState(() => sessionStorage.getItem(key) || ""),
-    [filter, choose] = useState(
-      () => sessionStorage.getItem(key + "type") || "",
-    );
-  const [filters, filterOrders] = useState<Record<string, string>>(() =>
-    JSON.parse(sessionStorage.getItem(key + "Orders") || "{}"),
+  const focus = new URLSearchParams(location.search).get("focus");
+  const [text, set] = useState(() =>
+    focus ? "" : sessionStorage.getItem(key) || "",
   );
+  const [filters, filterOrders] = useState((): Record<string, string> => {
+    if (focus === "ready_to_ship") return { state: focus };
+    if (focus) return {};
+    return JSON.parse(sessionStorage.getItem(key + "Orders") || "{}");
+  });
   function orderedBy(field: string, value: string) {
     const next = { ...filters, [field]: value };
     filterOrders(next);
@@ -250,77 +271,13 @@ function Lists({
         {root && /^[a-f\d-]{36}$/i.test(text) && (
           <button
             className="outlined"
-            onClick={() =>
-              go(
-                root +
-                  "/" +
-                  (mode === "quotes" ? "quotes" : "orders") +
-                  "/" +
-                  text,
-              )
-            }
+            onClick={() => go(root + "/orders/" + text)}
           >
             Открыть по ID
           </button>
         )}
       </div>
-      {["shift", "quotes"].includes(mode) && (
-        <>
-          <h2>Расчёты</h2>
-          <select
-            aria-label="Цветность"
-            value={filter}
-            onChange={(e) => {
-              choose(e.target.value);
-              sessionStorage.setItem(key + "type", e.target.value);
-            }}
-          >
-            <option value="">Все цвета</option>
-            <option value="one">Один цвет</option>
-            <option value="many">Несколько цветов</option>
-          </select>
-          <Rows
-            labels={[
-              "Расчёт",
-              "Статус",
-              "Партия",
-              "Сумма",
-              "Цена до",
-              "Действие",
-            ]}
-            rows={quotes.flatMap((q) => {
-              const n = new Set(
-                q.request.parts.map(
-                  (p) => q.plan.colors?.[p.spoolId] || p.spoolId,
-                ),
-              ).size;
-              if (
-                !search(q.id + status(q.state)) ||
-                (filter && filter !== (n === 1 ? "one" : "many"))
-              )
-                return [];
-              return [
-                [
-                  short(q.id),
-                  status(q.state),
-                  q.request.parts.reduce((t, x) => t + x.quantity, 0) +
-                    " шт. · цветов " +
-                    n,
-                  (q.state === "pending_operator" ? "Предв. " : "") +
-                    money(q.total.grandTotal, q.total.currency),
-                  date(q.expiresAt),
-                  <a key={q.id} href={root + "/quotes/" + q.id}>
-                    {q.state === "offered"
-                      ? "Посмотреть предложение"
-                      : "Продолжить"}
-                  </a>,
-                ],
-              ];
-            })}
-          />
-        </>
-      )}
-      {mode !== "production" && mode !== "quotes" && (
+      {mode !== "production" && (
         <>
           <h2>Заказы {root && "· заданий " + jobs.length}</h2>
           {root && (
@@ -333,13 +290,16 @@ function Lists({
                     onChange={(e) => orderedBy(field, e.target.value)}
                   >
                     <option value="">Все</option>
-                    {Array.from(new Set(orders.map((o) => o[field]))).map(
-                      (v) => (
-                        <option key={v} value={v}>
-                          {status(v)}
-                        </option>
-                      ),
-                    )}
+                    {Array.from(
+                      new Set([
+                        ...orders.map((o) => o[field]),
+                        ...(filters[field] ? [filters[field]] : []),
+                      ]),
+                    ).map((v) => (
+                      <option key={v} value={v}>
+                        {status(v)}
+                      </option>
+                    ))}
                   </select>
                 </label>
               ))}
@@ -402,39 +362,51 @@ function Lists({
         </>
       )}
       {mode === "production" && (
-        <Rows
-          labels={[
-            "Принтер",
-            "Статус",
-            "Заказ",
-            "Годно / план",
-            "Передать до",
-            "Задание",
-          ]}
-          rows={jobs
-            .filter(({ j, o }) => search(o.id + status(j.state) + j.printerId))
-            .map(({ j, o }) => [
-              j.printerId,
-              j.state === "failed"
-                ? "Допечатка"
-                : j.state === "queued"
-                  ? "Не назначено"
-                  : status(j.state),
-              short(o.id),
-              j.parts?.map(
-                (x) =>
-                  (x.good || 0) +
-                  " / " +
-                  x.quantity +
-                  " · осталось " +
-                  (x.quantity - (x.good || 0)),
-              ),
-              date(o.shipAt),
-              <a key={j.id} href={root + "/orders/" + o.id + "/jobs/" + j.id}>
-                Открыть
-              </a>,
-            ])}
-        />
+        <>
+          {focus === "printing" && (
+            <p>
+              Только задания в печати ·{" "}
+              <a href="/operator/production?focus=all">Показать все</a>
+            </p>
+          )}
+          <Rows
+            labels={[
+              "Принтер",
+              "Статус",
+              "Заказ",
+              "Годно / план",
+              "Передать до",
+              "Задание",
+            ]}
+            rows={jobs
+              .filter(
+                ({ j, o }) =>
+                  (focus !== "printing" || j.state === "printing") &&
+                  search(o.id + status(j.state) + j.printerId),
+              )
+              .map(({ j, o }) => [
+                j.printerId,
+                j.state === "failed"
+                  ? "Допечатка"
+                  : j.state === "queued"
+                    ? "Не назначено"
+                    : status(j.state),
+                short(o.id),
+                j.parts?.map(
+                  (x) =>
+                    (x.good || 0) +
+                    " / " +
+                    x.quantity +
+                    " · осталось " +
+                    (x.quantity - (x.good || 0)),
+                ),
+                date(o.shipAt),
+                <a key={j.id} href={root + "/orders/" + o.id + "/jobs/" + j.id}>
+                  Открыть
+                </a>,
+              ])}
+          />
+        </>
       )}
     </section>
   );

@@ -7,6 +7,23 @@ import (
 	"github.com/google/uuid"
 )
 
+func TestLayoutFitsMoonAtClearanceBoundary(t *testing.T) {
+	source := []geometry.Part{{ID: "moon", Size: [3]float64{106.023, 99.707, 89.609}}}
+	input := quoteRequest{Parts: []part{{ID: "moon", Quantity: 1, Spool: uuid.NewString()}}}
+	bed := [3]int{100, 100, 100}
+	if _, err := layout(input, source, bed); err != conflict {
+		t.Fatalf("original moon: %v", err)
+	}
+	input.Parts[0].Size = []float64{98, 92.162, 82.828}
+	if _, err := layout(input, source, bed); err != nil {
+		t.Fatal(err)
+	}
+	input.Parts[0].Size[0] += 0.001
+	if _, err := layout(input, source, bed); err != conflict {
+		t.Fatalf("clearance violation: %v", err)
+	}
+}
+
 func TestLayoutUsesPrintDimensions(t *testing.T) {
 	source := []geometry.Part{{ID: "gear", Size: [3]float64{80, 80, 20}}}
 	input := quoteRequest{Parts: []part{{ID: "gear", Quantity: 2, Spool: uuid.NewString()}}}

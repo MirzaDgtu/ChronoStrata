@@ -1,7 +1,8 @@
 # GNU Make 3.81+ on Windows and Unix. Keep local ports in sync with Compose.
 POSTGRES_PORT ?= 55432
 API_PORT ?= 58080
-export API_PORT
+WEB_PORT ?= 3011
+export API_PORT WEB_PORT
 S3_PORT ?= 59000
 MINIO_ROOT_USER ?= chronostrata
 MINIO_ROOT_PASSWORD ?= chronostrata-local
@@ -32,7 +33,7 @@ help:
 	@echo make logs         Follow service logs
 	@echo make dev          Start services, migrate and run the API
 	@echo make deploy       Build and start the local Docker stack
-	@echo make redeploy     Rebuild and replace the API while keeping data
+	@echo make redeploy     Rebuild and replace API and web while keeping data
 	@echo make migrate      Apply database migrations
 	@echo make api          Run the API with current settings
 	@echo make build        Compile Go packages
@@ -55,13 +56,13 @@ up:
 	$(COMPOSE) run --rm --no-deps s3-init
 
 stop:
-	$(COMPOSE) --profile app stop api postgres s3
+	$(COMPOSE) --profile app stop web api postgres s3
 
 ps:
 	$(COMPOSE) --profile app ps -a
 
 logs:
-	$(COMPOSE) --profile app logs -f api postgres s3
+	$(COMPOSE) --profile app logs -f web api postgres s3
 
 migrate:
 	$(GO) run ./cmd/migrate
@@ -81,10 +82,11 @@ dev: up geometry
 
 redeploy: RECREATE := --force-recreate
 deploy redeploy: up
-	$(COMPOSE) build api
+	$(COMPOSE) build api web
 	$(COMPOSE) run --rm --no-deps api /app/migrate
-	$(COMPOSE) up -d --no-deps --wait --wait-timeout 60 $(RECREATE) api
+	$(COMPOSE) up -d --wait --wait-timeout 90 $(RECREATE) api web
 	@echo API ready at http://127.0.0.1:$(API_PORT)
+	@echo Web ready at http://127.0.0.1:$(WEB_PORT)
 
 build:
 	$(GO) build ./...

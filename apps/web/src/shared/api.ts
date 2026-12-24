@@ -66,11 +66,26 @@ async function send(path: string, method: string, id: string, body?: unknown) {
   const { response, data } = await call(path as never, options as never);
   if (repeatable && response.status < 500 && response.status !== 429)
     retries.delete(url);
-  if (!response.ok)
+  const staffSession = path === "/operator/sessions";
+  const unauthorized = response.status === 401;
+  if (
+    unauthorized &&
+    !staffSession &&
+    path.startsWith("/operator/") &&
+    location.pathname !== "/operator/login"
+  ) {
+    const next = location.pathname + location.search + location.hash;
+    location.replace("/operator/login?next=" + encodeURIComponent(next));
+  }
+  // The proxy also clears the session cookie if the session already expired.
+  const signedOut = staffSession && method === "DELETE" && unauthorized;
+  if (!response.ok && !signedOut)
     throw new ApiError(
       response.status,
-      errors[response.status] ||
-        "Ответ не получен. Обновите состояние перед повтором.",
+      staffSession && unauthorized
+        ? "Проверьте электронную почту и пароль."
+        : errors[response.status] ||
+            "Ответ не получен. Обновите состояние перед повтором.",
     );
   if (method === "DELETE" && path.endsWith("/sessions")) {
     try {
