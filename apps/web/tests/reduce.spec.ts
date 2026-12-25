@@ -1,4 +1,4 @@
-﻿import { test, expect } from "@playwright/test";
+import { test, expect } from "@playwright/test";
 import { Mesh, SphereGeometry } from "three";
 import { readFile } from "node:fs/promises";
 import { STLExporter } from "three/addons/exporters/STLExporter.js";
@@ -39,7 +39,9 @@ test("simplification requires consent and uploads only the reduced STL", async (
       });
       await dialog.getByRole("button", { name: "Отмена" }).click();
       await expect(page.locator("#pick")).toBeEnabled();
-      await page.locator("header .icon").first().click();
+      await page
+        .getByRole("button", { name: /Светлая тема|Тёмная тема/ })
+        .click();
       await input.setInputFiles(file);
       await expect(dialog).toBeVisible();
     }
@@ -119,7 +121,9 @@ test("download STL with edited print dimensions", async ({ page }) => {
           () => document.documentElement.scrollWidth <= innerWidth,
         ),
       ).toBe(true);
-      await page.locator("header .icon").first().click();
+      await page
+        .getByRole("button", { name: /Светлая тема|Тёмная тема/ })
+        .click();
     }
   }
   const saved = page.waitForEvent("download", { timeout: 5000 });

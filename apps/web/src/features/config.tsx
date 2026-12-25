@@ -16,7 +16,10 @@ import {
 import { stroke, type Paint, type Brush, type FillMode } from "./paint";
 import { PaintTools, type Tool } from "./paint-tools";
 import { useReduction } from "./reduce-dialog";
-import { saveModel } from "./download";
+import { usePrintColors } from "./print-colors";
+import { download, saveModel } from "./download";
+import { useCustomerEmail } from "@/shared/account-nav";
+import { defaultLayer, SaveDraft, Favorites } from "./saved-prints";
 import { Scene } from "./model";
 import { checkBatch, resizeBatch, undoFit } from "@/shared/fit";
 import { FitNotice } from "./fit-notice";
@@ -31,7 +34,7 @@ import {
   tint,
   type Spool,
 } from "./help";
-import { get, post, guest } from "@/shared/api";
+import { uploadModel, get, post, guest } from "@/shared/api";
 import { limit, status, valid, type S, type Part } from "@/shared/core";
 import { Title, useAction, useRead, go } from "@/shared/ui";
 export default function Config({ id }: { id?: string }) {
@@ -122,8 +125,9 @@ export default function Config({ id }: { id?: string }) {
     </>
   );
 }
-export const defaultLayer = "На усмотрение мастера";
+export { defaultLayer } from "./saved-prints";
 type Draft = {
+  restored?: boolean;
   beforeFit?: Pick<Part, "partId" | "sizeMm">[];
   printView?: boolean;
   confirmed?: boolean;
@@ -160,6 +164,7 @@ function Editor({
 }) {
   const a = useAction(),
     file = useRef<HTMLInputElement>(null),
+    saveDialog = useRef<HTMLDialogElement>(null),
     dialog = useRef<HTMLDialogElement>(null);
   const [help, show] = useState(""),
     [previewRetry, retryPreview] = useState(0),
@@ -173,8 +178,25 @@ function Editor({
     [ink, setInk] = useState(""),
     [historyStack, setHistory] = useState<(Paint | undefined)[]>([]),
     [sample, paint] = useState(3);
-  const [draft, update] = useState(() => readDraft(m?.versionId || "demo"));
-  let name = m ? "Модель " + m.id.slice(0, 8) : "Helical_Gear.stl";
+  const account = useCustomerEmail();
+  const savedColors = usePrintColors(m?.versionId);
+  const [draft, update] = useState<Draft>(() => {
+    const local = readDraft(m?.versionId || "demo");
+    if (local.restored || !m?.printColors) return local;
+    return {
+      ...local,
+      printView: true,
+      parts: m.printColors.parts.map((p) => ({
+        quantity: 1,
+        ...local.parts.find((x) => x.partId === p.partId),
+        ...p,
+        paint: p.paint,
+      })),
+    };
+  });
+  let name = m
+    ? m.fileName || "Модель " + m.id.slice(0, 8)
+    : "Helical_Gear.stl";
   if (m)
     try {
       name = sessionStorage.getItem("file" + m.versionId) || name;
@@ -208,8 +230,17 @@ function Editor({
   function save(patch: Partial<Draft>) {
     const next = { ...draft, ...patch };
     update(next);
+    if (
+      patch.parts?.length === parts.length &&
+      patch.parts.some(
+        (p, i) => p.spoolId !== rows[i]?.spoolId || p.paint !== rows[i]?.paint,
+      )
+    ) {
+      void savedColors.persist(patch.parts);
+    }
     try {
       sessionStorage.setItem(m?.versionId || "demo", JSON.stringify(next));
+      sessionStorage.removeItem("submitted:" + (m?.versionId || "demo"));
     } catch {
       alert("Для перехода к анкете разрешите хранение черновика во вкладке.");
       return false;
@@ -228,7 +259,7 @@ function Editor({
     setHistory([...historyStack.slice(-11), artwork]);
     save({ printView: true, parts: [{ ...active, paint: next }] });
   }
-  function pick(s: Spool) {
+  function pick(s: Spool, layer = draft.layer) {
     if (artwork && (chosen?.material !== s.material || extras.includes(s.id))) {
       alert(
         "Сначала очистите раскраску или выберите другой базовый цвет того же материала.",
@@ -239,6 +270,7 @@ function Editor({
     setTool("rotate");
     setInk("");
     save({
+      layer,
       printView: true,
       parts: rows.map((r) =>
         r.partId === partId ||
@@ -305,9 +337,7 @@ function Editor({
             );
           }
         }
-        const result = m
-          ? await post("/models/{id}/versions", bytes, m.id)
-          : await post("/models", bytes);
+        const result = await uploadModel(bytes, f.name, m?.id);
         try {
           sessionStorage.setItem("file" + result.versionId, f.name);
           if (!m)
@@ -332,7 +362,45 @@ function Editor({
   const neutral = "#c3c9ce";
   const sources = parts.map((p) => p.color?.slice(0, 7) || neutral);
   const assigned = rows.map((r) => spools.find((s) => s.id === r.spoolId));
-  const colors = assigned.map((s) => (s ? tint(s.color) : neutral));
+  // The server snapshots the labels in first-use order, including paint slots.
+  const savedIds = [
+    ...new Set(
+      m?.printColors?.parts.flatMap((p) => [
+        p.spoolId,
+        ...(p.paint?.spools ?? []),
+      ]),
+    ),
+  ];
+  function colorName(id: string) {
+    return (
+      spools.find((s) => s.id === id)?.color ??
+      m?.printColors?.colors?.[savedIds.indexOf(id)]
+    );
+  }
+  function spoolColor(id: string) {
+    const label = colorName(id);
+    return label ? tint(label) : neutral;
+  }
+  const colors = rows.map((r) => spoolColor(r.spoolId));
+  const canExport = filtered.every(
+    (p) =>
+      colorName(p.spoolId) && (!p.paint || p.paint.spools.every(colorName)),
+  );
+  const exportOriginal = original && parts.some((p) => p.color);
+  const withColor = exportOriginal || canExport;
+  function saveFile(format: "stl" | "3mf") {
+    saveDialog.current?.close();
+    const geometry = m?.geometry;
+    if (!geometry) return;
+    a.run(async () => {
+      if (format === "stl") {
+        saveModel(name, geometry, filtered);
+        return;
+      }
+      const { colorFile } = await import("./color-download");
+      download(colorFile(name, geometry, filtered, spoolColor, exportOriginal));
+    });
+  }
   const example = !m && !spools.length;
   const choices = colorsFor(spools, chosen?.material ?? "", chosen).filter(
     (s) => s.id !== chosen?.id,
@@ -414,13 +482,7 @@ function Editor({
             brush={brush}
             pan={tool === "pan"}
             onPart={parts.length > 1 ? select : undefined}
-            inks={
-              !original
-                ? extras.map((id) =>
-                    tint(spools.find((s) => s.id === id)?.color ?? "серый"),
-                  )
-                : undefined
-            }
+            inks={!original ? extras.map(spoolColor) : undefined}
           >
             <div className="stage-head">
               <div className="file">
@@ -456,12 +518,17 @@ function Editor({
                 filtered.length > 0 ? (
                   <button
                     className="outlined"
-                    title="Выбранные части в размерах печати, без цвета и повторов"
+                    title={
+                      withColor
+                        ? "Выбрать формат файла"
+                        : "Скачать STL без цвета"
+                    }
+                    aria-haspopup={withColor ? "dialog" : undefined}
                     disabled={a.busy}
                     onClick={() =>
-                      a.run(async () => {
-                        if (m.geometry) saveModel(name, m.geometry, filtered);
-                      })
+                      withColor
+                        ? saveDialog.current?.showModal()
+                        : saveFile("stl")
                     }
                   >
                     <Download /> Сохранить STL
@@ -533,11 +600,29 @@ function Editor({
                 </button>
                 <button
                   aria-pressed={!original}
-                  onClick={() => save({ printView: true })}
+                  onClick={() => {
+                    save({ printView: true, parts: rows });
+                    if (!m.printColors && !missing)
+                      void savedColors.persist(rows);
+                  }}
                 >
                   Результат печати
                 </button>
               </div>
+              {savedColors.state === "saving" && (
+                <small role="status">Сохраняем цвета…</small>
+              )}
+              {savedColors.state === "saved" && (
+                <small role="status">Цвета сохранены в модели</small>
+              )}
+              {savedColors.state === "failed" && (
+                <div role="alert">
+                  Цвета не сохранены.{" "}
+                  <button onClick={() => savedColors.persist(rows)}>
+                    Повторить
+                  </button>
+                </div>
+              )}
               {original && parts.some((p) => !p.color) && (
                 <small>
                   {parts.every((p) => !p.color)
@@ -545,8 +630,11 @@ function Editor({
                     : "Части без цвета показаны серым."}
                 </small>
               )}
-              {!original && assigned.some((s) => !s) && (
-                <small>Для частей без катушки показан серый цвет.</small>
+              {!original && missing && (
+                <small>
+                  Для заказа выберите доступные катушки. Сохранённые цвета можно
+                  скачать в 3MF.
+                </small>
               )}
             </div>
           )}
@@ -722,7 +810,8 @@ function Editor({
             <h3>
               {m ? "Цвет печати" : "Цвет"}
               <output>
-                {chosen?.color || (example ? labels[sample] : "")}
+                {colorName(active?.spoolId ?? "") ||
+                  (example ? labels[sample] : "")}
               </output>
             </h3>
             <div id="swatches">
@@ -799,6 +888,29 @@ function Editor({
             (!Number.isInteger(quantity) || quantity < 1 || quantity > 100) && (
               <p role="alert">Введите целое количество от 1 до 100.</p>
             )}
+          {account && current && (
+            <>
+              <Favorites
+                chosen={chosen}
+                layer={draft.layer ?? defaultLayer}
+                spools={spools}
+                apply={pick}
+              />
+              <SaveDraft
+                snapshot={() => {
+                  const version = m?.versionId ?? "demo";
+
+                  return {
+                    version,
+                    parts: rows,
+                    layer: draft.layer ?? defaultLayer,
+                    comment: draft.comment,
+                    excluded: draft.excluded,
+                  };
+                }}
+              />
+            </>
+          )}
           <div className="action">
             <button
               className="primary"
@@ -838,6 +950,26 @@ function Editor({
         </section>
       </div>
       {reductionDialog}
+      <dialog ref={saveDialog} aria-labelledby="save-title">
+        <button
+          className="icon"
+          aria-label="Закрыть"
+          onClick={() => saveDialog.current?.close()}
+        >
+          <X />
+        </button>
+        <h2 id="save-title">Сохранить модель</h2>
+        <p>
+          Для сохранения цвета выберите 3MF. STL сохраняет только форму и
+          размеры.
+        </p>
+        <button className="primary" onClick={() => saveFile("3mf")}>
+          {exportOriginal ? "3MF с исходным цветом" : "3MF с цветом печати"}
+        </button>
+        <button className="outlined" onClick={() => saveFile("stl")}>
+          STL без цвета
+        </button>
+      </dialog>
       <dialog
         className={help === "/materials" ? "guide-dialog" : undefined}
         ref={dialog}

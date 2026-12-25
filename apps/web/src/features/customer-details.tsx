@@ -1,3 +1,5 @@
+import { usePathname } from "next/navigation";
+import { useCustomerEmail } from "@/shared/account-nav";
 import { useEffect, useState } from "react";
 import {
   ArrowRight,
@@ -24,10 +26,21 @@ const when = (iso: string) =>
   });
 const spool = (q: Offer, id: string) => q.plan.colors?.[id]?.split(" · ") ?? [];
 export function DetailTitle({ children }: { children: string }) {
+  const registered = useCustomerEmail();
+  const quote = usePathname().startsWith("/quotes/");
   return (
     <div className="detail-title">
-      <a href="/orders" className="back">
-        ← Мои заявки
+      <a
+        href={
+          registered
+            ? quote
+              ? "/account/quotes"
+              : "/account/orders"
+            : "/orders"
+        }
+        className="back"
+      >
+        ← {!registered ? "Мои заявки" : quote ? "Мои расчёты" : "Мои заказы"}
       </a>
       <Title>{children}</Title>
     </div>
@@ -325,6 +338,14 @@ const stages = [
 export function OrderProgress({ o }: { o: Order }) {
   const copy = useAction();
   const track = o.trackingNumber;
+  const carrier = o.carrier?.trim().toLowerCase();
+  const tracking =
+    track &&
+    (/^(сдэк|сдек|cdek)$/.test(carrier ?? "")
+      ? "https://www.cdek.ru/ru/tracking?order_id=" + encodeURIComponent(track)
+      : /^(почта россии|почта|russian post)$/.test(carrier ?? "")
+        ? "https://www.pochta.ru/tracking?barcode=" + encodeURIComponent(track)
+        : undefined);
   const current = stages.findIndex(([state]) => state === o.state);
   const paid = o.paymentState === "succeeded";
   const pay = o.state === "awaiting_payment" && o.paymentState === "pending";
@@ -348,6 +369,16 @@ export function OrderProgress({ o }: { o: Order }) {
             <Copy />
             Скопировать трек
           </button>
+          {tracking && (
+            <a
+              className="outlined"
+              href={tracking}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Отследить посылку
+            </a>
+          )}
           {copy.feedback}
         </div>
       )}

@@ -67,7 +67,8 @@ export function Scene({
     : geometry?.parts?.map(
         (p) => sizes?.find((r) => r.partId === p.partId)?.sizeMm ?? p.sizeMm,
       );
-  const faces = inks ? sizes?.[0]?.paint?.faces : undefined;
+  const faces = inks ? sizes?.[0]?.paint?.faces : geometry?.faceSlots;
+  const palette = inks ?? geometry?.faceColors?.map((c) => c.slice(0, 7));
   const paint = useRef({ colors, index, dimensions });
   const sizeKey = JSON.stringify(dimensions);
   useEffect(() => {
@@ -86,7 +87,7 @@ export function Scene({
           paint.current.colors,
           paint.current.index,
           faces,
-          inks,
+          palette,
           !!brush,
         );
         requestAnimationFrame(() => {
@@ -110,19 +111,19 @@ export function Scene({
     if (!v) return;
     v.setPart(positions, geometry?.parts, dimensions);
     v.setColor(colors[0] || "#ff7138");
-    v.paint(colors, index, faces, inks, !!brush);
+    v.paint(colors, index, faces, palette, !!brush);
   }, [sizeKey]);
   useEffect(() => {
     if (loaded) {
       view.current?.setColor(colors[0] || "#ff7138");
-      view.current?.paint(colors, index, faces, inks, !!brush);
+      view.current?.paint(colors, index, faces, palette, !!brush);
     }
   }, [
     loaded,
     JSON.stringify(colors),
     index,
     faces,
-    JSON.stringify(inks),
+    JSON.stringify(palette),
     !!brush,
   ]);
   useEffect(() => {

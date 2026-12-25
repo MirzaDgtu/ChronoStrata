@@ -21,10 +21,12 @@ import (
 )
 
 type model struct {
-	Geometry  json.RawMessage `json:"geometry,omitempty"`
-	ID        string          `json:"id"`
-	VersionID string          `json:"versionId"`
-	State     string          `json:"state"`
+	PrintColors json.RawMessage `json:"printColors,omitempty"`
+	FileName    string          `json:"fileName,omitempty"`
+	Geometry    json.RawMessage `json:"geometry,omitempty"`
+	ID          string          `json:"id"`
+	VersionID   string          `json:"versionId"`
+	State       string          `json:"state"`
 }
 
 func (s *Service) model(w http.ResponseWriter, r *http.Request, a actor) int {
@@ -34,8 +36,8 @@ func (s *Service) model(w http.ResponseWriter, r *http.Request, a actor) int {
 		return 400
 	}
 	err = s.db.QueryRow(r.Context(), `
- SELECT f.id,v.id,v.state,v.metadata FROM model_files f JOIN model_versions v ON v.model_file_id=f.id
- WHERE f.id=$1 AND f.owner_id=$2 ORDER BY v.version DESC LIMIT 1`, id.String(), a.id).Scan(&m.ID, &m.VersionID, &m.State, &m.Geometry)
+ SELECT f.id,v.id,v.state,v.metadata,v.file_name,v.print_colors FROM model_files f JOIN model_versions v ON v.model_file_id=f.id
+ WHERE f.id=$1 AND f.owner_id=$2 ORDER BY v.version DESC LIMIT 1`, id.String(), a.id).Scan(&m.ID, &m.VersionID, &m.State, &m.Geometry, &m.FileName, &m.PrintColors)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return 404
 	}
@@ -46,7 +48,6 @@ func (s *Service) model(w http.ResponseWriter, r *http.Request, a actor) int {
 }
 
 func (s *Service) upload(w http.ResponseWriter, r *http.Request, a actor) int {
-	ctx := r.Context()
 	id := chi.URLParam(r, "id")
 	if id != "" {
 		parsed, err := uuid.Parse(id)
@@ -54,6 +55,10 @@ func (s *Service) upload(w http.ResponseWriter, r *http.Request, a actor) int {
 			return 400
 		}
 		id = parsed.String()
+	}
+	name, ok := uploadName(r.Header.Get("X-File-Name"))
+	if !ok {
+		return 400
 	}
 	media, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	if media != "application/octet-stream" {
@@ -79,15 +84,67 @@ func (s *Service) upload(w http.ResponseWriter, r *http.Request, a actor) int {
 		return 422
 	}
 
+	return s.storeModel(w, r, a, id, name, data, hash, "")
+}
+
+// A private copy keeps the original part IDs and mesh ordering for face paint.
+func (s *Service) copyVersion(w http.ResponseWriter, r *http.Request, a actor) int {
+	source, err := uuid.Parse(chi.URLParam(r, "id"))
+	if err != nil {
+		return 400
+	}
+	ctx := r.Context()
+	var key, version, hash, name string
+	var size int64
+	err = s.db.QueryRow(ctx, `SELECT storage_key,storage_version,sha256,file_name,size_bytes FROM model_versions v
+ JOIN model_files f ON f.id=v.model_file_id WHERE v.id=$1 AND f.owner_id=$2
+ AND v.state IN ('ready','awaiting_confirmation')`, source, a.id).Scan(&key, &version, &hash, &name, &size)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return 404
+	}
+	if err != nil {
+		return 500
+	}
+	if size < 1 || size > s.maxBytes {
+		return 413
+	}
+	select {
+	case s.uploads <- struct{}{}:
+		defer func() { <-s.uploads }()
+	default:
+		return 429
+	}
+	obj, err := s.s3.GetObject(ctx, s.bucket, key, minio.GetObjectOptions{VersionID: version})
+	if err != nil {
+		return 503
+	}
+	defer obj.Close()
+	data, err := io.ReadAll(io.LimitReader(obj, size+1))
+	sum := sha256.Sum256(data)
+	if err != nil || int64(len(data)) != size || hex.EncodeToString(sum[:]) != hash {
+		return 503
+	}
+	return s.storeModel(w, r, a, "", name, data, hash, source.String())
+}
+
+func (s *Service) storeModel(w http.ResponseWriter, r *http.Request, a actor, id, name string, data []byte, hash, source string) int {
+	ctx := r.Context()
 	tx, err := s.db.Begin(ctx)
 	if err != nil {
 		return 500
 	}
 	defer tx.Rollback(ctx)
+	requestHash := hash
+	if name != "" {
+		requestHash = digest(hash + ":" + name)
+	}
 	scope := "upload:" + id
+	if source != "" {
+		scope = "copy:" + source
+	}
 	key := digest(r.Header.Get("Idempotency-Key"))
 	tag, err := tx.Exec(ctx, `INSERT INTO idempotency_records(scope,actor,key,request_hash)
- VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING`, scope, a.id, key, hash)
+ VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING`, scope, a.id, key, requestHash)
 	if err != nil {
 		return 500
 	}
@@ -99,7 +156,7 @@ func (s *Service) upload(w http.ResponseWriter, r *http.Request, a actor) int {
 		if err != nil {
 			return 500
 		}
-		if previous != hash {
+		if previous != requestHash {
 			return 409
 		}
 		return send(w, 202, m)
@@ -140,9 +197,10 @@ func (s *Service) upload(w http.ResponseWriter, r *http.Request, a actor) int {
 		return 503
 	}
 	m.State = "uploaded"
-	err = tx.QueryRow(ctx, `INSERT INTO model_versions(model_file_id,version,state,storage_key,storage_version,size_bytes,sha256)
- SELECT $1,coalesce(max(version),0)+1,'uploaded',$2,$3,$4,$5 FROM model_versions WHERE model_file_id=$1
- RETURNING id`, m.ID, object, info.VersionID, size, hash).Scan(&m.VersionID)
+	m.FileName = name
+	err = tx.QueryRow(ctx, `INSERT INTO model_versions(model_file_id,version,state,storage_key,storage_version,size_bytes,sha256,file_name)
+ SELECT $1,coalesce(max(version),0)+1,'uploaded',$2,$3,$4,$5,$6 FROM model_versions WHERE model_file_id=$1
+ RETURNING id`, m.ID, object, info.VersionID, size, hash, name).Scan(&m.VersionID)
 	if err != nil {
 		return 500
 	}
@@ -154,9 +212,17 @@ func (s *Service) upload(w http.ResponseWriter, r *http.Request, a actor) int {
 			return 500
 		}
 	}
-	payload, _ := json.Marshal(m.VersionID)
-	if _, err = postgres.Enqueue(ctx, tx, postgres.Jobs, "geometry", payload, 3); err != nil {
-		return 500
+	if source != "" {
+		err = tx.QueryRow(ctx, `UPDATE model_versions v SET metadata=src.metadata,state=src.state,print_colors=src.print_colors
+ FROM model_versions src WHERE src.id=$1 AND v.id=$2 RETURNING v.state`, source, m.VersionID).Scan(&m.State)
+		if err != nil {
+			return 500
+		}
+	} else {
+		payload, _ := json.Marshal(m.VersionID)
+		if _, err = postgres.Enqueue(ctx, tx, postgres.Jobs, "geometry", payload, 3); err != nil {
+			return 500
+		}
 	}
 	_, err = tx.Exec(ctx, `UPDATE idempotency_records SET response_snapshot=$4
  WHERE scope=$1 AND actor=$2 AND key=$3`, scope, a.id, key, m)

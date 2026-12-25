@@ -27,6 +27,8 @@ type Part struct {
 	Color string     `json:"color,omitempty"`
 }
 type Model struct {
+	FaceColors   []string  `json:"faceColors,omitempty"`
+	FaceSlots    []byte    `json:"faceSlots,omitempty"`
 	Parts        []Part    `json:"parts"`
 	Positions    []float64 `json:"positions,omitempty"`
 	PositionsF32 []byte    `json:"positionsF32,omitempty"`

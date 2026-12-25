@@ -12,7 +12,7 @@ import (
 
 var rgb = regexp.MustCompile("^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$")
 
-// Support direct meshes with a uniform base material per object. Reject
+// Support uniform object colors or a single mesh with base material per face. Reject
 // properties and assembly transforms that would be lost during conversion.
 func (m *Model) archive(b []byte) error {
 	z, err := zip.NewReader(bytes.NewReader(b), int64(len(b)))
@@ -45,7 +45,7 @@ func (m *Model) archive(b []byte) error {
 	colors := map[string][]string{}
 	objects := map[string]bool{}
 	var vertices [][3]float64
-	var group, color string
+	var group, color, objectGroup string
 	start := -1
 	path := ""
 	for {
@@ -99,6 +99,7 @@ func (m *Model) archive(b []byte) error {
 				objects[id] = true
 				start = len(m.Positions)
 				vertices = nil
+				objectGroup = attrs["pid"]
 				color = ""
 				if attrs["pid"] != "" || attrs["pindex"] != "" {
 					idx, err := strconv.Atoi(attrs["pindex"])
@@ -122,8 +123,39 @@ func (m *Model) archive(b []byte) error {
 				}
 				vertices = append(vertices, v)
 			case "/model/resources/object/mesh/triangles/triangle":
-				if len(attrs) != 3 || len(m.Positions) >= maxFaces*9 {
+				if len(m.Positions) >= maxFaces*9 {
 					return invalid
+				}
+				slot := byte(0)
+				if len(attrs) != 3 {
+					if len(attrs) != 5 || objectGroup == "" || attrs["pid"] != objectGroup || len(m.Parts) != 0 {
+						return invalid
+					}
+					idx, err := strconv.Atoi(attrs["p1"])
+					palette := colors[objectGroup]
+					if err != nil || idx < 0 || idx >= len(palette) {
+						return invalid
+					}
+					if c := palette[idx]; c != color {
+						for i, known := range m.FaceColors {
+							if known == c {
+								slot = byte(i + 1)
+							}
+						}
+						if slot == 0 {
+							if len(m.FaceColors) >= 3 {
+								return invalid
+							}
+							m.FaceColors = append(m.FaceColors, c)
+							slot = byte(len(m.FaceColors))
+						}
+						if m.FaceSlots == nil {
+							m.FaceSlots = make([]byte, len(m.Positions)/9)
+						}
+					}
+				}
+				if m.FaceSlots != nil {
+					m.FaceSlots = append(m.FaceSlots, slot)
 				}
 				for _, k := range []string{"v1", "v2", "v3"} {
 					idx, err := strconv.Atoi(attrs[k])
@@ -151,7 +183,7 @@ func (m *Model) archive(b []byte) error {
 			return invalid
 		}
 	}
-	if len(objects) != 0 || len(m.Parts) == 0 || len(m.Parts) > 32 {
+	if len(objects) != 0 || len(m.Parts) == 0 || len(m.Parts) > 32 || (len(m.FaceSlots) > 0 && len(m.Parts) != 1) {
 		return invalid
 	}
 	return nil

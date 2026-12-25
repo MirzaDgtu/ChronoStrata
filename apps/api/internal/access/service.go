@@ -21,11 +21,13 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/minio/minio-go/v7"
 	"github.com/minio/minio-go/v7/pkg/credentials"
-	"golang.org/x/crypto/bcrypt"
 )
 
 type Service struct {
+	oauthClient                    *http.Client
 	db                             *pgxpool.Pool
+	mailKey                        []byte
+	localMail                      bool
 	s3                             *minio.Client
 	bucket                         string
 	maxBytes                       int64
@@ -42,6 +44,10 @@ func env(name, fallback string) string {
 
 func New(ctx context.Context, db *pgxpool.Pool) (*Service, error) {
 	s := &Service{db: db, bucket: env("S3_BUCKET", "models"), uploads: make(chan struct{}, 4)}
+	s.oauthClient = &http.Client{Timeout: 8 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	if err := s.configureMail(); err != nil {
+		return nil, err
+	}
 	var err error
 	s.maxBytes, err = strconv.ParseInt(env("MAX_UPLOAD_BYTES", "33554432"), 10, 64)
 	if err != nil || s.maxBytes < 1 || s.maxBytes > 128<<20 {
@@ -106,6 +112,33 @@ func (s *Service) Register(r chi.Router) {
 		}))
 	}
 	r.Post("/guest/sessions", s.handle("", s.issue))
+	r.Get("/customer/prints", s.handle("guest", s.prints))
+	r.Get("/customer/prints/{id}", s.handle("guest", s.prints))
+	r.Put("/customer/prints/{id}", s.handle("guest", s.prints))
+	r.Delete("/customer/prints/{id}", s.handle("guest", s.prints))
+	r.Post("/model-versions/{id}/copy", s.handle("guest", s.copyVersion))
+	r.Get("/customer/notifications", s.handle("guest", s.notifications))
+	r.Get("/customer/notifications/before/{id}", s.handle("guest", s.notifications))
+	r.Put("/customer/notifications", s.handle("guest", s.notifications))
+	r.Put("/customer/notifications/read/{id}", s.handle("guest", s.notifications))
+	r.Put("/customer/push", s.handle("guest", s.notifications))
+	r.Delete("/customer/push", s.handle("guest", s.notifications))
+	r.Get("/customer/profile", s.handle("guest", s.profile))
+	r.Put("/customer/profile", s.handle("guest", s.profile))
+	r.Delete("/customer/profile", s.handle("guest", s.profile))
+	for _, path := range []string{"verify", "verification", "password-code", "revoke"} {
+		r.Post("/customer/"+path, s.handle("guest", s.security))
+	}
+	r.Post("/customer/reset", s.handle("", s.security))
+	r.Post("/customer/recovery", s.handle("", s.security))
+	r.Get("/customer/providers", s.handle("", s.providers))
+	r.Post("/customer/oauth", s.handle("", s.beginLogin))
+	r.Post("/customer/link", s.handle("guest", s.beginLogin))
+	r.Post("/customer/exchange", s.handle("", s.exchange))
+	r.Get("/customer/devices", s.handle("guest", s.devices))
+	r.Post("/customer/register", s.handle("guest", s.issue))
+	r.Post("/customer/password", s.handle("guest", s.issue))
+	r.Post("/customer/sessions", s.handle("", s.issue))
 	r.Post("/operator/sessions", s.handle("", s.issue))
 	r.Post("/guest/resume", s.handle("", s.issue))
 	r.Post("/guest/links", s.handle("guest", s.issue))
@@ -113,6 +146,8 @@ func (s *Service) Register(r chi.Router) {
 	r.Delete("/guest/sessions", s.handle("guest", s.revoke))
 	r.Delete("/operator/sessions", s.handle("staff", s.revoke))
 	r.Post("/operator/staff", s.handle("administrator", s.staff))
+	r.Put("/model-versions/{id}/colors", s.handle("guest", s.saveColors))
+	r.Get("/models", s.handle("guest", s.library))
 	r.Post("/models", s.handle("guest", s.upload))
 	r.Post("/models/{id}/versions", s.handle("guest", s.upload))
 	r.Get("/models/{id}", s.handle("guest", s.model))
@@ -129,12 +164,13 @@ func send(w http.ResponseWriter, status int, value any) int {
 	return 0
 }
 
-func decode(r *http.Request, v any) bool {
+func decode(r *http.Request, v any) bool { return decodeLimit(r, v, 4096) }
+func decodeLimit(r *http.Request, v any, limit int64) bool {
 	ct, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	if ct != "application/json" {
 		return false
 	}
-	dec := json.NewDecoder(http.MaxBytesReader(nil, r.Body, 4096))
+	dec := json.NewDecoder(http.MaxBytesReader(nil, r.Body, limit))
 	dec.DisallowUnknownFields()
 	return dec.Decode(v) == nil && dec.Decode(new(any)) == io.EOF
 }
@@ -200,10 +236,10 @@ type account struct{ Email, Password, Role string }
 
 func (s *Service) createAccount(ctx context.Context, a account, key string) (string, error) {
 	email := strings.ToLower(strings.TrimSpace(a.Email))
-	if !strings.Contains(email, "@") || len(a.Password) < 12 || len(a.Password) > 72 || (a.Role != "operator" && a.Role != "administrator") {
+	if !strings.Contains(email, "@") || !validPassword(a.Password) || (a.Role != "operator" && a.Role != "administrator") {
 		return "", errAccount
 	}
-	hash, err := bcrypt.GenerateFromPassword([]byte(a.Password), bcrypt.DefaultCost)
+	hash, err := hashPassword(ctx, a.Password)
 	if err != nil {
 		return "", err
 	}
@@ -217,7 +253,7 @@ func (s *Service) createAccount(ctx context.Context, a account, key string) (str
 		err = s.db.QueryRow(ctx, "SELECT id FROM principals WHERE email=$1 AND role='administrator'", email).Scan(&id)
 	} else {
 		err = s.db.QueryRow(ctx, "SELECT id,password_hash FROM principals WHERE creation_key=$1 AND email=$2 AND role=$3", key, email, a.Role).Scan(&id, &hash)
-		if err == nil && bcrypt.CompareHashAndPassword(hash, []byte(a.Password)) != nil {
+		if err == nil && !matchesPassword(ctx, hash, a.Password) {
 			return "", pgx.ErrNoRows
 		}
 	}

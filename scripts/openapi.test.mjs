@@ -11,8 +11,8 @@ test('version and operation catalog', () => {
   assert.equal(api.servers[0].url, '/api/v1')
   const ids = Object.values(api.paths).flatMap(path => Object.values(path).map(op => op.operationId))
   assert.equal(new Set(ids).size, ids.length)
-  for (const id of ['createSession', 'loginStaff', 'resumeGuest', 'createLink', 'revokeLinks',
-    'logoutGuest', 'logoutStaff', 'uploadModel', 'confirmModel', 'createQuote', 'acceptQuote',
+  for (const id of ['createSession', 'loginStaff', 'loginCustomer', 'registerCustomer', 'changeCustomerPassword', 'getCustomerProfile', 'saveCustomerProfile', 'clearCustomerProfile', 'resumeGuest', 'createLink', 'revokeLinks',
+    'logoutGuest', 'logoutStaff', 'uploadModel', 'listModels', 'confirmModel', 'createQuote', 'acceptQuote',
     'checkout', 'getOrder', 'cancelOrder', 'paymentWebhook', 'refundPayment', 'reconcilePayment',
     'reserve', 'createJob', 'recordAttempt', 'checkQuality', 'createShipment', 'setTracking',
     'dashboard', 'catalog', 'inspectQuote', 'sandboxPay', 'confirmSandbox', 'delayOrder']) {
@@ -25,7 +25,7 @@ for (const [path, route] of Object.entries(api.paths)) {
     test(method + ' ' + path, () => {
       const scheme = path.startsWith('/operator/') ? 'Staff' :
         path === '/payments/webhook' ? 'Signature' : 'Guest'
-      const isPublic = ['createSession', 'loginStaff', 'resumeGuest', 'confirmSandbox', 'paymentPage'].includes(op.operationId)
+      const isPublic = ['createSession', 'loginStaff', 'loginCustomer', 'resumeGuest', 'confirmSandbox', 'paymentPage', 'requestRecovery', 'resetPassword', 'listProviders', 'beginLogin', 'exchangeLogin'].includes(op.operationId)
       assert.deepEqual(op.security, isPublic ? [] : [{ [scheme]: [] }])
       const errors = [400, 500]
       if (op.security.length) errors.push(401)

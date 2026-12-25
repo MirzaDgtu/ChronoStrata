@@ -1,0 +1,104 @@
+.notice-settings,
+.notice-history {
+  container-type: inline-size;
+}
+.notice-settings p,
+.notice-history a span span,
+.notice-history p {
+  color: var(--muted);
+}
+.notice-device,
+.panel.notice-history > a {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-block: 14px;
+  border-top: 1px solid var(--line);
+  text-decoration: none;
+}
+.notice-device {
+  flex-wrap: wrap;
+}
+.notice-device span {
+  flex: 1 1 170px;
+}
+.notice-history a > span {
+  flex: 1;
+}
+.notice-history a > span span {
+  display: block;
+  font-size: 14px;
+  margin-top: 5px;
+}
+.notice-history a:hover strong {
+  text-decoration: underline;
+}
+.notice-history small {
+  display: inline-block;
+  font-weight: 700;
+  margin-left: 10px;
+  padding: 3px 8px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+}
+.notice-grid > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 135px 90px 80px;
+  align-items: center;
+  border-top: 1px solid var(--line);
+  padding-block: 6px;
+}
+.notice-grid > div:first-child {
+  color: var(--muted);
+  font-size: 14px;
+  padding-block: 12px;
+}
+.notice-grid > div > span:not(:first-child) {
+  text-align: center;
+}
+.notice-grid label {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  cursor: pointer;
+}
+.notice-grid label span {
+  display: none;
+}
+form.notice-settings .notice-grid input {
+  margin: 0;
+}
+.notice-grid label:has(:disabled) {
+  cursor: default;
+  opacity: 0.6;
+}
+.notice-settings .primary {
+  width: auto;
+  padding-inline: 20px;
+  max-width: 100%;
+}
+@container (max-width:600px) {
+  .notice-grid > div:first-child {
+    display: none;
+  }
+  .notice-grid > div {
+    grid-template-columns: auto auto auto;
+    padding-top: 14px;
+    gap: 6px;
+  }
+  .notice-grid strong {
+    grid-column: 1/-1;
+  }
+  .notice-grid label {
+    flex-direction: column;
+    gap: 5px;
+    font-size: 13px;
+  }
+  .notice-grid label span {
+    display: block;
+  }
+  .notice-settings .primary {
+    width: 100%;
+  }
+}

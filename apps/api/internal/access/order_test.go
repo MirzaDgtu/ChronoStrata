@@ -140,9 +140,26 @@ func runOrder(t *testing.T, scenario string) {
 	body := map[string]any{"quoteVersionId": q, "recipient": "Test", "deliveryAddress": "Test street", "confirmedTotal": offer["total"]}
 	post("/checkout", guest, map[string]any{"quoteVersionId": q, "recipient": "Test", "deliveryAddress": "Test", "confirmedTotal": map[string]any{"currency": "RUB", "grandTotal": 1}}, 409)
 	checkout, _ := json.Marshal(body)
+	if scenario == "paint" {
+		guest = call("POST", "/customer/register", guest, "buyer", `{"email":"buyer@example.test","password":"password"}`, 201)["token"].(string)
+		call("POST", "/checkout", guest, "blocked", string(checkout), 403)
+		call("POST", "/customer/verify", guest, "verify", `{"code":"`+proof(t, s, "verify")+`"}`, 204)
+	}
 	order := call("POST", "/checkout", guest, "checkout", string(checkout), 201)
 	id := order["id"].(string)
 	if scenario == "production" {
+		const credentials = `{"email":"buyer@example.org","password":"customer-secret"}`
+		current := call("POST", "/customer/register", guest, "register", credentials, 201)["token"].(string)
+		call("DELETE", "/guest/sessions", current, "", "", 204)
+		guest = call("POST", "/customer/sessions", "", "return", credentials, 201)["token"].(string)
+		settings := shop.DefaultSettings()
+		settings["printing"] = shop.Channels{App: true}
+		raw, err := json.Marshal(settings)
+		if err != nil {
+			t.Fatal(err)
+		}
+		call("PUT", "/customer/notifications", guest, "", string(raw), 204)
+		call("GET", "/orders/"+id, guest, "", "", 200)
 		if len(call("GET", "/orders", guest, "", "", 200)["orders"].([]any)) != 1 || len(call("GET", "/orders", other, "", "", 200)["orders"].([]any)) != 0 {
 			t.Fatal("order list isolation")
 		}
@@ -255,6 +272,11 @@ func runOrder(t *testing.T, scenario string) {
 	if paid["state"] != "queued" || len(jobs) != 2 {
 		t.Fatalf("expected two beds: %v", paid)
 	}
+	if scenario == "production" {
+		for _, days := range []int{30, 31} {
+			post("/operator/orders/"+id+"/delay", op, map[string]any{"shipAt": time.Now().AddDate(1, 0, days), "reason": "test", "contact": "email"}, 200)
+		}
+	}
 	attempts := func(i, good, bad int) {
 		job := jobs[i].(map[string]any)["id"].(string)
 		path := "/operator/jobs/" + job + "/attempts"
@@ -322,7 +344,20 @@ func runOrder(t *testing.T, scenario string) {
 		t.Fatal(err)
 	}
 	dash := call("GET", "/operator/dashboard", op, "", "", 200)
-	if len(dash["mail"].([]any)) != 3 {
+	want := 5
+	if scenario == "production" {
+		want = 6
+		items := call("GET", "/customer/notifications", guest, "", "", 200)["items"].([]any)
+		if len(items) != 7 {
+			t.Fatal(items)
+		}
+		for i, topic := range []string{"tracking", "ready", "printing", "delay", "delay", "paid", "offer"} {
+			if items[i].(map[string]any)["topic"] != topic {
+				t.Fatal(items)
+			}
+		}
+	}
+	if len(dash["mail"].([]any)) != want {
 		t.Fatal("mail not idempotent")
 	}
 }

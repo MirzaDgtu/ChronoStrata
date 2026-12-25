@@ -23,6 +23,7 @@ import (
 type requestFunc func(method, path, token, key, body string, status int) map[string]any
 
 func setup(t *testing.T) (*Service, requestFunc) {
+	t.Setenv("ACCOUNT_MAIL_MODE", "local")
 	pool, err := postgres.NewPool(t.Context(), testdb.URL(t))
 	if err != nil {
 		t.Fatal(err)
@@ -56,6 +57,7 @@ func setup(t *testing.T) (*Service, requestFunc) {
 			r.Header.Set("Content-Type", "application/octet-stream")
 			r.ContentLength = -1
 			r.Header.Set("X-Content-SHA256", digest(body))
+			r.Header.Set("X-File-Name", "%D0%94%20%2B%201.stl")
 		}
 		w := httptest.NewRecorder()
 		router.ServeHTTP(w, r)
@@ -151,7 +153,13 @@ func TestPrivateUpload(t *testing.T) {
 	link := call("POST", "/guest/links", a, "link", "", 201)["url"].(string)
 	_, secret, _ := strings.Cut(link, "#")
 	resumed := call("POST", "/guest/resume", "", "resume", fmt.Sprintf(`{"token":%q}`, secret), 201)["token"].(string)
-	call("GET", path, resumed, "", "", 200)
+	if got := call("GET", path, resumed, "", "", 200)["fileName"]; got != "Д + 1.stl" {
+		t.Fatalf("unexpected filename %v", got)
+	}
+	library := call("GET", "/models", resumed, "", "", 200)["models"].([]any)
+	if len(library) != 1 || library[0].(map[string]any)["versions"].([]any)[0].(map[string]any)["fileName"] != "Д + 1.stl" {
+		t.Fatal("missing filename in library")
+	}
 	call("GET", path, b, "", "", 404)
 	call("POST", path+"/versions", b, "other", "new", 404)
 	if again := call("POST", "/models", a, "first", "original", 202); again["versionId"] != m["versionId"] {
@@ -192,6 +200,24 @@ func TestPrivateUpload(t *testing.T) {
 	}
 	if call("GET", path, a, "", "", 200)["versionId"] != newModel["versionId"] {
 		t.Fatal("wrong version")
+	}
+	if _, err := s.db.Exec(ctx, "UPDATE model_versions SET state='ready',metadata='{\"parts\":[]}' WHERE id=$1", m["versionId"]); err != nil {
+		t.Fatal(err)
+	}
+	copyPath := "/model-versions/" + m["versionId"].(string) + "/copy"
+	call("POST", copyPath, b, "denied", "", 404)
+	copied := call("POST", copyPath, a, "copy", "", 202)
+	if copied["id"] == m["id"] || copied["state"] != "ready" {
+		t.Fatal(copied)
+	}
+	if call("POST", copyPath, a, "copy", "", 202)["id"] != copied["id"] {
+		t.Fatal("duplicate copy")
+	}
+	if err := s.db.QueryRow(ctx, "SELECT storage_key,storage_version FROM model_versions WHERE id=$1", copied["versionId"]).Scan(&key, &version); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.verify(ctx, key, version, 8, digest("original")); err != nil {
+		t.Fatal(err)
 	}
 }
 

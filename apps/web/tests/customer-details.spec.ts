@@ -177,3 +177,40 @@ test("review screen shows print settings and a path to the replacement offer", a
   );
   await expect(page.getByText("К доставке")).toHaveCount(0);
 });
+
+for (const width of [390, 1440])
+  for (const theme of ["light", "dark"]) {
+    test(
+      "checkout verifies customer email " + theme + " " + width,
+      async ({ page }) => {
+        await page.setViewportSize({ width, height: 900 });
+        await page.addInitScript(
+          (t) => localStorage.setItem("chronostrata.theme", t),
+          theme,
+        );
+        const email = "customer@example.org";
+        let verified = false;
+        await page.route("**/api/v1/orders", (r) =>
+          r.fulfill({ json: { orders: [], email } }),
+        );
+        await page.route("**/api/v1/customer/profile", (r) =>
+          r.fulfill({ json: { email, emailVerified: verified } }),
+        );
+        await page.route("**/api/v1/customer/verify", (r) => {
+          verified = r.request().postDataJSON().code === "012345";
+          return r.fulfill({ status: verified ? 204 : 400 });
+        });
+        await page.route("**/api/v1/quote-versions/" + id, (r) =>
+          r.fulfill({ json: quote }),
+        );
+        await page.goto("/checkout/" + id);
+        await page.getByLabel("Код подтверждения почты").fill("012345");
+        await expect(page.getByLabel("ФИО получателя")).toHaveCount(0);
+        expect(
+          await page.evaluate(() => document.documentElement.scrollWidth),
+        ).toBeLessThanOrEqual(width);
+        await page.getByRole("button", { name: "Подтвердить почту" }).click();
+        await expect(page.getByLabel("ФИО получателя")).toBeVisible();
+      },
+    );
+  }

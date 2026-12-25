@@ -54,6 +54,12 @@ func Test3MF(t *testing.T) {
 		}
 		return b.Bytes()
 	}
+	painted := strings.Replace(xml, `<object id="1">`, `<basematerials id="2"><base displaycolor="#ff0000"/><base displaycolor="#0000ff"/></basematerials><object id="1" pid="2" pindex="0">`, 1)
+	painted = strings.Replace(painted, "</triangles>", `<triangle v1="0" v2="2" v3="1" pid="2" p1="1"/></triangles>`, 1)
+	colored, err := Parse(archive(painted))
+	if err != nil || colored.Parts[0].Color != "#ff0000" || !bytes.Equal(colored.FaceSlots, []byte{0, 1}) || colored.FaceColors[0] != "#0000ff" {
+		t.Fatal("lost 3MF colors", err)
+	}
 	m, err := Parse(archive(xml))
 	if err != nil || m.Parts[0].Size[0] != 25.4 {
 		t.Fatalf("3MF: %v", err)

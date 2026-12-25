@@ -56,7 +56,7 @@ async function sizes(p: Page, name: string) {
           path: "test-results/screens/" + name + theme + width + ".png",
           fullPage: true,
         });
-      await p.locator("header .icon").first().click();
+      await p.getByRole("button", { name: /Светлая тема|Тёмная тема/ }).click();
     }
   }
 }

@@ -29,6 +29,8 @@ func (s *Service) RunCleanup(ctx context.Context, report func()) {
 
 func (s *Service) Cleanup(ctx context.Context, before time.Time) error {
 	for _, query := range []string{
+		"DELETE FROM account_challenges WHERE expires_at<=now()",
+		"DELETE FROM login_intents WHERE expires_at<=now()",
 		"DELETE FROM access_links WHERE expires_at<=now()",
 		"DELETE FROM access_sessions WHERE expires_at<=now()",
 		"DELETE FROM request_limits WHERE until_at<=now()",

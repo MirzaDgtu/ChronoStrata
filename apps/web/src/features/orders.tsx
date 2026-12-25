@@ -9,6 +9,7 @@ import {
   OrderProgress,
   PrintDetails,
 } from "./customer-details";
+import { Repeat } from "./saved-prints";
 import { Summary } from "./offers";
 import { Payment } from "./payment";
 import { Quality } from "./production";
@@ -202,7 +203,10 @@ function Composition({ id, staff }: { id: string; staff: boolean }) {
     staff ? (
       <Summary q={data} />
     ) : (
-      <PrintDetails q={data} order />
+      <>
+        <PrintDetails q={data} order />
+        <Repeat q={data} />
+      </>
     )
   ) : (
     info

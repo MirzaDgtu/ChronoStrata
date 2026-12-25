@@ -9,8 +9,10 @@ import {
   Link2,
 } from "lucide-react";
 import { money, short, status, type Offer, type Order } from "@/shared/core";
+
 import { Access } from "./access";
 import "./my-requests.css";
+import { Notifications } from "./notifications";
 
 const when = (value: string) =>
   new Date(value).toLocaleString("ru", {
@@ -178,6 +180,7 @@ export function MyRequests({
   quotes,
   orders,
   models,
+  section,
   signedIn,
   errors,
   at,
@@ -185,11 +188,12 @@ export function MyRequests({
   quotes: Offer[];
   orders: Order[];
   models: string[];
+  section?: "orders" | "quotes" | "notifications";
   signedIn: boolean;
   errors: string[];
   at: string;
 }) {
-  const [page, setPage] = useState(() => {
+  const [tab, setPage] = useState(() => {
     const saved = sessionStorage.getItem("requestsPage");
     return saved === "quotes" || saved === "orders"
       ? saved
@@ -197,13 +201,19 @@ export function MyRequests({
         ? "orders"
         : "quotes";
   });
+  const page = section ?? tab;
   const showOrders = page === "orders";
   function selectPage(next: string) {
+    if (section) {
+      location.assign("/account/" + next);
+      return;
+    }
     setPage(next);
     sessionStorage.setItem("requestsPage", next);
   }
+  const searchKey = section ? "filter:" + section : "filterguest";
   const [text, setText] = useState(
-    () => sessionStorage.getItem("filterguest") || "",
+    () => sessionStorage.getItem(searchKey) || "",
   );
   const [filter, setFilter] = useState(
     () => sessionStorage.getItem("filterguesttype") || "",
@@ -211,7 +221,7 @@ export function MyRequests({
   function change(query: string, color: string) {
     setText(query);
     setFilter(color);
-    sessionStorage.setItem("filterguest", query);
+    sessionStorage.setItem(searchKey, query);
     sessionStorage.setItem("filterguesttype", color);
   }
   const matches = (item: ReturnType<typeof orderRow>) =>
@@ -227,16 +237,14 @@ export function MyRequests({
       .toLowerCase()
       .includes(text.trim().toLowerCase());
   const byOrder = new Map(quotes.map((q) => [q.orderId, q]));
-  const purchases = orders
-    .map((o) => orderRow(o, byOrder.get(o.id)))
-    .filter(matches);
-  const estimates = quotes
-    .map(quoteRow)
-    .filter(
-      (item) =>
-        matches(item) &&
-        (!filter || filter === (item.colors === 1 ? "one" : "many")),
-    );
+  const allOrders = orders.map((o) => orderRow(o, byOrder.get(o.id)));
+  const purchases = allOrders.filter(matches);
+  const allQuotes = quotes.map(quoteRow);
+  const estimates = allQuotes.filter(
+    (item) =>
+      matches(item) &&
+      (!filter || filter === (item.colors === 1 ? "one" : "many")),
+  );
   const hasRows = orders.length + quotes.length > 0;
   const rows = showOrders ? purchases : estimates;
   const filtered = !!text || (!showOrders && !!filter);
@@ -263,88 +271,115 @@ export function MyRequests({
     { id: "orders", title: "Заказы", Icon: Package, count: orders.length },
     { id: "quotes", title: "Расчёты", Icon: Calculator, count: quotes.length },
   ];
-  const content = (
-    <>
-      {!hasRows && !errors.length && (
-        <section className="panel request-start">
-          <Box size={42} strokeWidth={1.5} />
-          <h2>
-            {!signedIn
-              ? "Начните с модели"
-              : showOrders
-                ? "Заказов пока нет"
-                : "Расчётов пока нет"}
-          </h2>
-          <p>
-            {models.length
-              ? "Выберите загруженную модель или добавьте новую, чтобы запросить расчёт."
-              : "Загрузите 3D-модель и выберите параметры печати. Здесь появятся расчёт стоимости и статус заказа."}
-          </p>
-          {upload}
-        </section>
-      )}
-      {hasRows && !(showOrders ? orders.length : quotes.length) && (
+  const alerts =
+    section === "notifications"
+      ? [
+          ...allOrders.filter((item) => item.attention),
+          ...allQuotes.filter(
+            ({ attention, quote: q }) =>
+              attention &&
+              !q.orderId &&
+              !q.plan.successor &&
+              Date.parse(q.expiresAt) > Date.now(),
+          ),
+        ]
+      : [];
+  const content =
+    section === "notifications" ? (
+      <>
         <section className="panel">
-          <h2>{showOrders ? "Заказов пока нет" : "Расчётов пока нет"}</h2>
-          <p>
-            {showOrders
-              ? "Когда вы примете предложение мастерской, заказ появится здесь."
-              : "Чтобы получить расчёт, загрузите модель и выберите параметры печати."}
-          </p>
-          {showOrders && (
-            <button className="outlined" onClick={() => selectPage("quotes")}>
-              Перейти к расчётам
-            </button>
-          )}
-        </section>
-      )}
-      {(showOrders ? orders.length : quotes.length) > 0 && (
-        <section className="panel">
-          <div className="line request-search">
-            <label>
-              <Search size={18} />
-              <input
-                type="search"
-                className="field"
-                aria-label="Поиск"
-                placeholder="Номер, статус или дата"
-                value={text}
-                onChange={(e) => change(e.target.value, filter)}
-              />
-            </label>
-            {!showOrders && (
-              <select
-                aria-label="Цветность"
-                value={filter}
-                onChange={(e) => change(text, e.target.value)}
-              >
-                <option value="">Все цвета</option>
-                <option value="one">Один цвет</option>
-                <option value="many">Несколько цветов</option>
-              </select>
-            )}
-          </div>
-          {filtered && (
-            <div className="line" role="status">
-              {!rows.length && "Ничего не найдено"}
-              <button
-                className="outlined"
-                onClick={() => change("", showOrders ? filter : "")}
-              >
-                Сбросить фильтры
-              </button>
-            </div>
-          )}
-          {rows.map((item) => (
-            <RequestRow key={item.id} item={item} />
+          <h2>Требуют внимания</h2>
+          {alerts.map((item) => (
+            <RequestRow key={item.href} item={item} />
           ))}
-          <small>Обновлено {when(at)}</small>
+          {!alerts.length && !errors.length && (
+            <p>Нет новых предложений или заказов к оплате.</p>
+          )}
         </section>
-      )}
-    </>
-  );
+        <Notifications key={at} />
+      </>
+    ) : (
+      <>
+        {!hasRows && !errors.length && (
+          <section className="panel request-start">
+            <Box size={42} strokeWidth={1.5} />
+            <h2>
+              {!signedIn
+                ? "Начните с модели"
+                : showOrders
+                  ? "Заказов пока нет"
+                  : "Расчётов пока нет"}
+            </h2>
+            <p>
+              {models.length
+                ? "Выберите загруженную модель или добавьте новую, чтобы запросить расчёт."
+                : "Загрузите 3D-модель и выберите параметры печати. Здесь появятся расчёт стоимости и статус заказа."}
+            </p>
+            {upload}
+          </section>
+        )}
+        {hasRows && !(showOrders ? orders.length : quotes.length) && (
+          <section className="panel">
+            <h2>{showOrders ? "Заказов пока нет" : "Расчётов пока нет"}</h2>
+            <p>
+              {showOrders
+                ? "Когда вы примете предложение мастерской, заказ появится здесь."
+                : "Чтобы получить расчёт, загрузите модель и выберите параметры печати."}
+            </p>
+            {showOrders && (
+              <button className="outlined" onClick={() => selectPage("quotes")}>
+                Перейти к расчётам
+              </button>
+            )}
+          </section>
+        )}
+        {(showOrders ? orders.length : quotes.length) > 0 && (
+          <section className="panel">
+            <div className="line request-search">
+              <label>
+                <Search size={18} />
+                <input
+                  type="search"
+                  className="field"
+                  aria-label="Поиск"
+                  placeholder="Номер, статус или дата"
+                  value={text}
+                  onChange={(e) => change(e.target.value, filter)}
+                />
+              </label>
+              {!showOrders && (
+                <select
+                  aria-label="Цветность"
+                  value={filter}
+                  onChange={(e) => change(text, e.target.value)}
+                >
+                  <option value="">Все цвета</option>
+                  <option value="one">Один цвет</option>
+                  <option value="many">Несколько цветов</option>
+                </select>
+              )}
+            </div>
+            {filtered && (
+              <div className="line" role="status">
+                {!rows.length && "Ничего не найдено"}
+                <button
+                  className="outlined"
+                  onClick={() => change("", showOrders ? filter : "")}
+                >
+                  Сбросить фильтры
+                </button>
+              </div>
+            )}
+            {rows.map((item) => (
+              <RequestRow key={item.id} item={item} />
+            ))}
+            <small>Обновлено {when(at)}</small>
+          </section>
+        )}
+      </>
+    );
   return (
-    <div className="my-requests">
+    <div className={section ? "stack" : "my-requests"}>
       <div className="stack">
         {errors.length > 0 && (
           <p role="alert">
@@ -352,7 +387,7 @@ export function MyRequests({
             список.
           </p>
         )}
-        {signedIn ? (
+        {signedIn && !section ? (
           <>
             <div
               className="request-tabs"
@@ -411,28 +446,38 @@ export function MyRequests({
           content
         )}
       </div>
-      <aside className="stack">
-        {signedIn && (
-          <section className="panel">
-            {(models.length > 0 || hasRows || errors.length > 0) && (
-              <h2 className="line">
-                <Box size={22} />
-                Мои модели
-              </h2>
-            )}
-            {(hasRows || !!errors.length) && upload}
-            {models.map((id) => (
-              <a className="request-model" key={id} href={"/models/" + id}>
-                Модель {short(id)} <ArrowRight size={18} />
-              </a>
-            ))}
-            <Access />
-          </section>
-        )}
-        {!hasRows && !errors.length && (
-          <section className="panel">{restore}</section>
-        )}
-      </aside>
+      {!section && (
+        <aside className="stack">
+          <a className="outlined" href="/account">
+            Войти в личный кабинет
+          </a>
+          {signedIn && (
+            <section className="panel">
+              {(models.length > 0 || hasRows || errors.length > 0) && (
+                <h2 className="line">
+                  <Box size={22} />
+                  Мои модели
+                </h2>
+              )}
+              {(hasRows || !!errors.length) && upload}
+              {models.length > 0 && (
+                <a className="request-model" href="/models">
+                  Библиотека моделей ({models.length}) <ArrowRight size={18} />
+                </a>
+              )}
+              {models.slice(0, 3).map((id) => (
+                <a className="request-model" key={id} href={"/models/" + id}>
+                  Модель {short(id)} <ArrowRight size={18} />
+                </a>
+              ))}
+              <Access guestSession />
+            </section>
+          )}
+          {!hasRows && !errors.length && (
+            <section className="panel">{restore}</section>
+          )}
+        </aside>
+      )}
     </div>
   );
 }

@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/MirzaDgtu/ChronoStrata/internal/geometry"
-	"github.com/MirzaDgtu/ChronoStrata/internal/postgres"
 	"github.com/MirzaDgtu/ChronoStrata/internal/pricing"
 	"github.com/google/uuid"
 )
@@ -374,14 +373,4 @@ func review(r *request) (any, error) {
 		}
 	}
 	return q, notify(r, "offer", q.Input.Email, object{"quoteId": q.ID, "path": "/quotes/" + q.ID})
-}
-
-func notify(r *request, topic, email string, data object) error {
-	data["email"] = email
-	payload, err := json.Marshal(data)
-	if err != nil {
-		return err
-	}
-	_, err = postgres.Enqueue(r.ctx, r.tx, postgres.Outbox, topic, payload, 5)
-	return err
 }

@@ -1,6 +1,8 @@
 "use client";
+import { AccountAvatar, useCustomerEmail } from "./account-nav";
+
 import { useState, useEffect, useRef, type ReactNode } from "react";
-import { Menu, Moon, Sun, Package } from "lucide-react";
+import { Menu, Moon, Sun, Package, UserRound } from "lucide-react";
 import { usePathname } from "next/navigation";
 import { get, remove } from "./api";
 export const go = (path: string) => location.assign(path);
@@ -8,7 +10,8 @@ export function Header() {
   const path = usePathname(),
     staff = path.startsWith("/operator"),
     login = path === "/operator/login";
-  const [open, set] = useState(false),
+  const email = useCustomerEmail(),
+    [open, set] = useState(false),
     [admin, role] = useState(false),
     [dark, theme] = useState(true);
   useEffect(() => {
@@ -84,8 +87,27 @@ export function Header() {
               {label}
             </a>
           ))}
+          {!staff && !email && (
+            <a
+              className="account-menu"
+              href="/account"
+              onClick={() => set(false)}
+            >
+              Личный кабинет
+            </a>
+          )}
         </nav>
         <div className="bar-actions">
+          {!staff && !email && (
+            <a
+              className="icon account-shortcut"
+              aria-label="Личный кабинет"
+              title="Личный кабинет"
+              href="/account"
+            >
+              <UserRound />
+            </a>
+          )}
           <button
             className="icon"
             aria-label={dark ? "Светлая тема" : "Тёмная тема"}
@@ -121,6 +143,8 @@ export function Header() {
                 Выйти
               </button>
             )
+          ) : email ? (
+            <AccountAvatar email={email} onOpen={() => set(false)} />
           ) : (
             <a
               className="outlined orders"

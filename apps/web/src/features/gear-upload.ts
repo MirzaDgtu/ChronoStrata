@@ -1,5 +1,5 @@
 import { STLExporter } from "three/examples/jsm/exporters/STLExporter.js";
-import { get, post } from "@/shared/api";
+import { get, post, uploadModel } from "@/shared/api";
 import { exampleGear } from "./gear";
 
 export async function prepareGear() {
@@ -10,7 +10,10 @@ export async function prepareGear() {
   if (!upload) {
     const gear = exampleGear(undefined);
     const binary = new STLExporter().parse(gear, { binary: true });
-    upload = await post("/models", binary.buffer as ArrayBuffer);
+    upload = await uploadModel(
+      binary.buffer as ArrayBuffer,
+      "Helical_Gear.stl",
+    );
     sessionStorage.setItem(key, JSON.stringify(upload));
     sessionStorage.setItem("file" + upload.versionId, "Helical_Gear.stl");
   }

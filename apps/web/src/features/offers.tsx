@@ -1,4 +1,6 @@
 ﻿"use client";
+import { Verification } from "./security";
+import { useCustomerEmail } from "@/shared/account-nav";
 import { useState } from "react";
 import { get, post } from "@/shared/api";
 import {
@@ -213,6 +215,8 @@ export function OfferPage({
   );
 }
 function Checkout({ q, refresh }: { q: Offer; refresh: () => void }) {
+  const email = useCustomerEmail();
+  const [confirmed, setConfirmed] = useState<boolean>();
   const answer = (key: string) =>
     q.request.requirements
       ?.split("\n")
@@ -238,6 +242,8 @@ function Checkout({ q, refresh }: { q: Offer; refresh: () => void }) {
   ]
     .filter(Boolean)
     .join(", ");
+  if (email && confirmed !== true)
+    return <Verification onVerified={() => setConfirmed(true)} />;
   return (
     <Action
       label={

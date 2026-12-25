@@ -1,11 +1,11 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { get, post } from "@/shared/api";
+import { SaveDraft } from "./saved-prints";
+import { get, post, saveDelivery } from "@/shared/api";
 import { Title, useRead, useAction, go } from "@/shared/ui";
 import {
   answers,
   consentField,
-  fullNamePattern,
   localDay,
   phoneError,
   valid,
@@ -14,12 +14,18 @@ import {
 } from "@/shared/core";
 import { postalError } from "@/shared/postal";
 import { readDraft, defaultLayer } from "./config";
+import { usePrintColors } from "./print-colors";
 import { Quantity } from "./quantity";
 import { Dimensions, gearSize } from "./dimensions";
 import { checkBatch, resizeBatch, undoFit } from "@/shared/fit";
 import { FitNotice } from "./fit-notice";
 import { colorsFor, tint, type Spool } from "./help";
-import { PostalInput } from "./postal-input";
+import {
+  DeliveryFields,
+  customerProfile,
+  deliveryDefaults,
+  deliveryFromForm,
+} from "./delivery";
 import { RequestPreview } from "./request-preview";
 import { CalendarDays, Eye } from "lucide-react";
 
@@ -93,11 +99,12 @@ function OrderDate({ initial }: { initial: string }) {
 
 export function Request({ id }: { id?: string }) {
   const { data, info } = useRead(async () => {
-    const [model, catalog] = await Promise.all([
+    const [model, catalog, profile] = await Promise.all([
       id ? get("/models/{id}", id) : undefined,
       get("/catalog"),
+      customerProfile(),
     ]);
-    return { model, spools: catalog.spools ?? [] };
+    return { model, profile, spools: catalog.spools ?? [] };
   });
   const back = id ? "/models/" + id : "/";
   return (
@@ -110,20 +117,28 @@ export function Request({ id }: { id?: string }) {
 }
 
 function RequestForm({
+  profile,
   model,
   spools,
   back,
 }: {
+  profile?: S["CustomerProfile"];
   model?: S["Model"];
   spools: Spool[];
   back: string;
 }) {
   const version = model?.versionId ?? "demo";
+  const savedColors = usePrintColors(model?.versionId);
   const [draft, update] = useState(() => readDraft(version));
-  const key = "answers" + version;
-  const [initial] = useState<Record<string, string>>(() =>
-    JSON.parse(sessionStorage.getItem(key) || "{}"),
-  );
+  const key = profile
+    ? "answers:" + profile.email + ":" + version
+    : "answers" + version;
+  const [defaults] = useState(() => deliveryDefaults(profile));
+  const [initial] = useState<Record<string, string>>(() => ({
+    ...defaults,
+    ...JSON.parse(sessionStorage.getItem(key) || "{}"),
+  }));
+  const [rememberDelivery, setRememberDelivery] = useState(false);
   const [preview, showPreview] = useState<FormData>();
   const form = useRef<HTMLFormElement>(null);
   useEffect(() => {
@@ -148,10 +163,7 @@ function RequestForm({
     if (history.state?.requestPreview) history.back();
     else showPreview(undefined);
   }
-  const [email, setEmail] = useState(initial.email ?? "");
-  const [phone, setPhone] = useState(initial["Телефон"] ?? "");
   const [consented, setConsented] = useState(false);
-  const [blurred, blur] = useState(false);
   const [desired] = useState(() => initial["Желаемая дата"] ?? localDay(7));
   const a = useAction();
   const parts = draft.parts.filter((p) => !draft.excluded.includes(p.partId));
@@ -179,6 +191,7 @@ function RequestForm({
     parts.every((p) => selected(p)?.material === material);
   function save(next: typeof draft) {
     sessionStorage.setItem(version, JSON.stringify(next));
+    sessionStorage.removeItem("submitted:" + version);
     update(next);
   }
   function edit(part: Part, patch: Partial<Pick<Part, "sizeMm" | "quantity">>) {
@@ -204,8 +217,8 @@ function RequestForm({
       }),
     };
     save(next);
+    void savedColors.persist(next.parts);
   }
-  const phoneMessage = phoneError(phone);
   return (
     <>
       <form
@@ -214,16 +227,24 @@ function RequestForm({
         onChange={(e) => {
           const values = Object.fromEntries(new FormData(e.currentTarget));
           delete values[consentField];
+          for (const [name, value] of Object.entries(defaults)) {
+            if (values[name] === value) delete values[name];
+          }
           sessionStorage.setItem(key, JSON.stringify(values));
+          sessionStorage.removeItem("submitted:" + version);
         }}
         onSubmit={(e) => {
           e.preventDefault();
           const f = new FormData(e.currentTarget);
           if (issue || !available || !consented) return;
           a.run(async () => {
-            const error = postalError(String(f.get("Индекс"))) || phoneMessage;
+            const error =
+              postalError(String(f.get("Индекс"))) ||
+              phoneError(String(f.get("Телефон")));
             if (error) throw Error(error);
             const requirements = answers(f);
+            if (profile && rememberDelivery)
+              await saveDelivery(deliveryFromForm(f));
             const gear = model
               ? undefined
               : await (await import("./gear-upload")).prepareGear();
@@ -234,140 +255,25 @@ function RequestForm({
               requirements,
             });
             sessionStorage.removeItem(key);
+            sessionStorage.setItem("submitted:" + version, "1");
             go("/quotes/" + q.id);
           });
         }}
       >
         <section className="panel">
-          <div>
-            <h2>Получатель</h2>
-            <p className="muted">
-              Расчёт пришлём на почту. Телефон нужен для связи по заказу и
-              доставке.
-            </p>
+          <DeliveryFields initial={initial} />
+          {profile && (
             <label>
-              ФИО получателя
               <input
-                name="ФИО"
-                autoComplete="name"
-                required
-                pattern={fullNamePattern}
-                title="Укажите фамилию и имя, отчество — если есть"
-                aria-describedby="name-hint"
-                placeholder="Иванов Иван Иванович"
-                defaultValue={initial["ФИО"]}
+                type="checkbox"
+                checked={rememberDelivery}
+                onChange={(e) => setRememberDelivery(e.target.checked)}
               />
-              <span id="name-hint" className="muted">
-                Фамилия, имя и отчество, если есть. Укажите как в документе.
-              </span>
+              {profile.delivery
+                ? "Обновить данные для следующих заказов"
+                : "Сохранить получателя и адрес для следующих заказов"}
             </label>
-            <div className="quote-fields">
-              <label>
-                Электронная почта
-                <input
-                  name="email"
-                  type="email"
-                  required
-                  autoComplete="email"
-                  aria-describedby="email-hint"
-                  pattern=".+@.+\..+"
-                  title="Введите почту в формате name@example.ru"
-                  placeholder="name@example.ru"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                />
-                <span className="field-error error" id="email-hint">
-                  Укажите почту в формате name@example.ru.
-                </span>
-              </label>
-              <label>
-                Телефон
-                <input
-                  required
-                  type="tel"
-                  name="Телефон"
-                  autoComplete="tel"
-                  placeholder="+7 900 123-45-67"
-                  value={phone}
-                  aria-invalid={blurred && !!phoneMessage}
-                  aria-describedby="phone-hint"
-                  ref={(el) => {
-                    el?.setCustomValidity(phoneMessage);
-                  }}
-                  onChange={(e) => setPhone(e.target.value)}
-                  onInvalid={() => blur(true)}
-                  onBlur={() => blur(true)}
-                />
-                <span id="phone-hint" className="error" aria-live="polite">
-                  {blurred && phoneMessage}
-                </span>
-              </label>
-            </div>
-          </div>
-          <div>
-            <h2>Адрес доставки</h2>
-            <div className="quote-fields">
-              <label>
-                Страна
-                <input
-                  name="Страна"
-                  value="Россия"
-                  readOnly
-                  autoComplete="country-name"
-                />
-              </label>
-              <PostalInput initial={initial["Индекс"]} />
-            </div>
-            <div className="quote-fields">
-              <label>
-                Город или населённый пункт
-                <input
-                  name="Город"
-                  autoComplete="address-level2"
-                  placeholder="Например, Москва"
-                  required
-                  pattern=".*[а-яА-ЯёЁa-zA-Z].*"
-                  title="Укажите название населённого пункта"
-                  aria-describedby="town-hint"
-                  defaultValue={initial["Город"]}
-                />
-                <span id="town-hint" className="field-error error">
-                  Укажите название населённого пункта, например Москва.
-                </span>
-              </label>
-              <label>
-                Улица
-                <input
-                  name="Улица"
-                  autoComplete="address-line1"
-                  placeholder="Садовая"
-                  required
-                  pattern=".*\S.*"
-                  defaultValue={initial["Улица"]}
-                />
-              </label>
-            </div>
-            <div className="quote-fields">
-              <label>
-                Дом и корпус
-                <input
-                  name="Дом"
-                  required
-                  pattern=".*\S.*"
-                  placeholder="12, корп. 2"
-                  defaultValue={initial["Дом"]}
-                />
-              </label>
-              <label>
-                Квартира или офис <small>если есть</small>
-                <input
-                  name="Квартира"
-                  placeholder="15"
-                  defaultValue={initial["Квартира"]}
-                />
-              </label>
-            </div>
-          </div>
+          )}
           <div>
             <h2>
               Пожелания <small>необязательно</small>
@@ -387,6 +293,17 @@ function RequestForm({
         <section className="panel">
           <div>
             <h2>Параметры печати</h2>
+            {savedColors.state === "failed" && (
+              <p role="alert">
+                Не удалось обновить цвета в библиотеке.{" "}
+                <button
+                  type="button"
+                  onClick={() => savedColors.persist(draft.parts)}
+                >
+                  Повторить
+                </button>
+              </p>
+            )}
             {!model && <p>Шестерня из примера</p>}
             <p className="muted">Толщина слоя · {layer}</p>
             <input type="hidden" name="Толщина слоя" value={layer} />
@@ -530,6 +447,33 @@ function RequestForm({
             <Eye />
             Просмотр
           </button>
+          {profile && (
+            <>
+              <SaveDraft
+                snapshot={() => {
+                  const values = new FormData(form.current!);
+                  values.delete(consentField);
+                  const comment = String(values.get("Комментарий") ?? "");
+                  values.delete("Комментарий");
+                  return {
+                    version,
+                    parts: draft.parts,
+                    excluded: draft.excluded,
+                    layer,
+                    comment,
+                    answers: Object.fromEntries(values) as Record<
+                      string,
+                      string
+                    >,
+                  };
+                }}
+              />
+              <small>
+                Черновик в личном кабинете включает введённые данные получателя
+                и адрес.
+              </small>
+            </>
+          )}
           <a href={back}>Вернуться в конфигуратор</a>
           {confirmSize && (
             <label>

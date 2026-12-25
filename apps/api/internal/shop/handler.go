@@ -90,6 +90,7 @@ type request struct {
 }
 
 var (
+	unverified  = errors.New("email verification required")
 	invalid     = errors.New("invalid request")
 	conflict    = errors.New("state conflict")
 	unavailable = errors.New("ordering paused")
@@ -210,6 +211,8 @@ func (op Route) Execute(pool *pgxpool.Pool, req *http.Request, user, role string
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
 		return nil, 404
+	case errors.Is(err, unverified):
+		return nil, 403
 	case errors.Is(err, invalid):
 		return nil, 422
 	case errors.Is(err, conflict):

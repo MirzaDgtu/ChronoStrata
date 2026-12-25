@@ -24,7 +24,7 @@ func URL(t *testing.T) string {
 	if err != nil {
 		t.Fatalf("open root database: %v", err)
 	}
-	schema := fmt.Sprintf("foundation_test_%d", time.Now().UnixNano())
+	schema := fmt.Sprintf("foundation_test_%d_%d", os.Getpid(), time.Now().UnixNano())
 	if _, err := root.ExecContext(ctx, `CREATE SCHEMA `+schema); err != nil {
 		root.Close()
 		t.Fatalf("create test schema: %v", err)

@@ -1,5 +1,9 @@
 "use client";
-import { useState, type ReactNode } from "react";
+import { AuthNotice } from "./security";
+import { AccountFrame, sections } from "@/shared/account-nav";
+import { Overview, Drafts } from "./account";
+import { CustomerAccount } from "./customer-account";
+import { useEffect, useState, type ReactNode } from "react";
 import { ApiError, get } from "@/shared/api";
 import {
   status,
@@ -64,7 +68,14 @@ function Rows({ labels, rows }: { labels: string[]; rows: ReactNode[][] }) {
     <p>Записей нет</p>
   );
 }
-export function Registry({ mode = "guest" }: { mode?: keyof typeof titles }) {
+export function Registry({
+  mode = "guest",
+  section,
+}: {
+  mode?: keyof typeof titles;
+  section?:
+    "overview" | "orders" | "quotes" | "drafts" | "settings" | "notifications";
+}) {
   const staff = mode !== "guest",
     root = staff ? "/operator" : "",
     shift = mode === "shift";
@@ -77,13 +88,23 @@ export function Registry({ mode = "guest" }: { mode?: keyof typeof titles }) {
             if (error instanceof ApiError && error.status === 401) return null;
             throw error;
           });
+    const skipDetails =
+      !staff &&
+      (section
+        ? !g?.email || !["orders", "quotes", "notifications"].includes(section)
+        : !!g?.email);
     const quotes = await group<Offer>(
-      !staff || mode === "quotes" ? d?.reviews || g?.quotes || [] : [],
+      !skipDetails && (!staff || mode === "quotes")
+        ? d?.reviews || g?.quotes || []
+        : [],
       (id) => get(staff ? "/operator/quotes/{id}" : "/quotes/{id}", id),
       errors,
     );
     const orders = await group<Order>(
-      mode === "quotes" || mode === "payments"
+      skipDetails ||
+        section === "quotes" ||
+        mode === "quotes" ||
+        mode === "payments"
         ? []
         : d?.orders || g?.orders || [],
       (id) => get(staff ? "/operator/orders/{id}" : "/orders/{id}", id),
@@ -100,6 +121,12 @@ export function Registry({ mode = "guest" }: { mode?: keyof typeof titles }) {
       at: new Date().toISOString(),
     };
   });
+  const g = data?.g;
+  useEffect(() => {
+    if (staff || section) return;
+    if (location.hash === "#account") location.replace("/account");
+    else if (g?.email) location.replace("/account/orders");
+  }, [staff, section, g]);
   if (shift)
     return (
       <>
@@ -125,33 +152,78 @@ export function Registry({ mode = "guest" }: { mode?: keyof typeof titles }) {
         )}
       </>
     );
-  if (!staff)
+  if (!staff) {
+    const models = g?.models ?? [],
+      orders = g?.orders ?? [],
+      quotes = g?.quotes ?? [];
+    const title = !section
+      ? titles.guest
+      : !g?.email || section === "overview"
+        ? "Личный кабинет"
+        : sections.find(([path]) => path === "/account/" + section)![1];
+    const list =
+      section === "orders" ||
+      section === "quotes" ||
+      section === "notifications";
+    const requests = data && (
+      <MyRequests
+        orders={data.orders}
+        quotes={data.quotes}
+        models={models}
+        section={list ? section : undefined}
+        signedIn={!!g}
+        errors={data.errors}
+        at={data.at}
+      />
+    );
     return (
       <>
         <Title
           extra={
-            data?.g && (
+            g &&
+            (!section || list) && (
               <button className="outlined" onClick={refresh}>
                 Обновить
               </button>
             )
           }
         >
-          {titles.guest}
+          {title}
         </Title>
         {info}
-        {data && (
-          <MyRequests
-            orders={data.orders}
-            quotes={data.quotes}
-            models={data.g?.models ?? []}
-            signedIn={!!data.g}
-            errors={data.errors}
-            at={data.at}
-          />
-        )}
+        {section && <AuthNotice />}
+        {data &&
+          (!section ? (
+            !g?.email && requests
+          ) : !g?.email ? (
+            <div className="account-login stack">
+              <CustomerAccount
+                hasHistory={!!(models.length + orders.length + quotes.length)}
+              />
+              <a className="back" href="/orders">
+                Мои гостевые заявки
+              </a>
+            </div>
+          ) : (
+            <AccountFrame>
+              {section === "overview" && (
+                <Overview
+                  email={g.email}
+                  orders={orders.length}
+                  quotes={quotes.length}
+                  models={models.length}
+                />
+              )}
+              {section === "settings" && (
+                <CustomerAccount email={g.email} hasHistory={false} />
+              )}
+              {section === "drafts" && <Drafts />}
+              {list && requests}
+            </AccountFrame>
+          ))}
       </>
     );
+  }
   return (
     <>
       <Title back="/operator">{titles[mode]}</Title>
@@ -214,6 +286,12 @@ function Activity({ d }: { d: S["Dashboard"] }) {
               "Трек отправлен"
             ) : item.topic === "delay" ? (
               "Перенос"
+            ) : item.topic === "printing" ? (
+              "Печать началась"
+            ) : item.topic === "ready" ? (
+              "Заказ готов"
+            ) : item.topic === "paid" ? (
+              "Заказ оплачен"
             ) : (
               "Уведомление"
             )}{" "}

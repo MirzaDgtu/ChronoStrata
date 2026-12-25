@@ -87,6 +87,11 @@ func attempt(r *request) (any, error) {
 				return nil, err
 			}
 		}
+		if o.State == "queued" {
+			if err = notify(r, "printing", o.Email, object{"orderId": oid}); err != nil {
+				return nil, err
+			}
+		}
 		if err = r.exec("UPDATE orders SET state='in_production' WHERE id=$1", oid); err != nil {
 			return nil, err
 		}
@@ -194,6 +199,9 @@ func quality(r *request) (any, error) {
 	if err = r.exec("UPDATE orders SET state='ready_to_ship' WHERE id=$1", o.ID); err != nil {
 		return nil, err
 	}
+	if err = notify(r, "ready", o.Email, object{"orderId": o.ID}); err != nil {
+		return nil, err
+	}
 	return loadOrder(r, o.ID)
 }
 
@@ -294,7 +302,7 @@ func dashboard(r *request) (any, error) {
  'payments',(SELECT coalesce(jsonb_agg(p.id),'[]') FROM payments p JOIN sandbox_charges c ON c.payment_id=p.id WHERE p.state='requires_review' OR (c.paid AND p.state='pending')),
  'dead',(SELECT count(*) FROM messages WHERE state='dead'),
  'overdue',(SELECT count(*) FROM messages WHERE state='leased' AND available_at<now()),
- 'pendingMail',(SELECT count(*) FROM messages WHERE channel='outbox' AND state<>'done'),
+ 'pendingMail',(SELECT count(*) FROM messages WHERE channel='outbox' AND topic<>'web_push' AND state<>'done'),
  'queue',(SELECT count(*) FROM messages WHERE channel='jobs' AND state IN ('pending','leased')),
  'mail',(SELECT coalesce(jsonb_agg(m.content),'[]') FROM (SELECT content FROM local_mail ORDER BY created_at DESC LIMIT 50) m)
  )`, r.role).Scan(&data)

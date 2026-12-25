@@ -1,5 +1,6 @@
 import "../../prototype/screen.css";
 import "./web.css";
+import { CustomerSession } from "@/shared/account-nav";
 import { Header } from "@/shared/ui";
 export const metadata = {
   title: "ChronoStrata",
@@ -16,8 +17,10 @@ export default function Layout({ children }: { children: React.ReactNode }) {
               "try{if(localStorage.getItem('chronostrata.theme')==='light')document.documentElement.dataset.theme='light'}catch{}",
           }}
         />
-        <Header />
-        <main className="wrap">{children}</main>
+        <CustomerSession>
+          <Header />
+          <main className="wrap">{children}</main>
+        </CustomerSession>
         <footer className="wrap">
           <span>Приватная передача модели на сервер</span>
           <span>Тестовый режим</span>

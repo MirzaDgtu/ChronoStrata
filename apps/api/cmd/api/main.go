@@ -46,6 +46,7 @@ func run(logger *slog.Logger) error {
 	}
 	defer stopWorker()
 	cleanup, cancelCleanup := context.WithCancel(ctx)
+	go service.RunMail(cleanup, logger)
 	mailDone := make(chan struct{})
 	go func() { defer close(mailDone); shop.Run(cleanup, pool, logger) }()
 	defer func() { cancelCleanup(); <-mailDone }()

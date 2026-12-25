@@ -1,9 +1,16 @@
 "use client";
 import { useState, useEffect, useRef } from "react";
+import { useCustomerEmail } from "@/shared/account-nav";
 import { post, remove } from "@/shared/api";
 import { Title, useAction, go } from "@/shared/ui";
 import { date, support } from "@/shared/core";
-export function Access() {
+export function Access({ guestSession = false }: { guestSession?: boolean }) {
+  const email = useCustomerEmail();
+  if (!guestSession && email !== "")
+    return <a href="/account">Личный кабинет</a>;
+  return <GuestAccess />;
+}
+function GuestAccess() {
   const [link, set] = useState(""),
     [until, time] = useState(""),
     a = useAction();
@@ -98,7 +105,7 @@ export function Resume() {
           Откройте неиспользованную ссылку целиком. Если она истекла, создайте
           новую в активной сессии. {support}
         </p>
-        <a href="/orders">Мои заявки</a>
+        <a href="/account">Войти в личный кабинет</a>
       </section>
     </>
   );

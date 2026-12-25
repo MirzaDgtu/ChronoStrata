@@ -8,13 +8,14 @@ info:
     An x-role of administrator requires administrator rights.
     Credential issuance returns secrets once. Reusing a successful credential key
     within 24 hours returns 409. Consumed or expired link tokens return 401.
+    Email challenges, device revocation and provider flows use one-time proofs or current state instead of replaying successful responses.
     For other operations, replay of the same key and payload returns the original outcome.
     Key reuse with different input returns 409.
 servers:
   - url: /api/v1
 components:
   securitySchemes:
-    Guest: { type: http, scheme: bearer, description: Guest session token }
+    Guest: { type: http, scheme: bearer, description: Guest or customer session token }
     Staff: { type: http, scheme: bearer, description: Staff access token }
     Signature: { type: apiKey, in: header, name: X-Signature, description: Provider signature over the raw request body }
   parameters:
@@ -35,6 +36,60 @@ components:
         application/problem+json:
           schema: { $ref: '#/components/schemas/Problem' }
   schemas:
+    NoticeChannels:
+      type: object
+      additionalProperties: false
+      required: [app, email, push]
+      properties:
+        app: { type: boolean }
+        email: { type: boolean }
+        push: { type: boolean }
+    NoticeSettings:
+      type: object
+      additionalProperties: false
+      required: [offer, paid, printing, ready, tracking, delay]
+      properties:
+        offer: { $ref: '#/components/schemas/NoticeChannels' }
+        paid: { $ref: '#/components/schemas/NoticeChannels' }
+        printing: { $ref: '#/components/schemas/NoticeChannels' }
+        ready: { $ref: '#/components/schemas/NoticeChannels' }
+        tracking: { $ref: '#/components/schemas/NoticeChannels' }
+        delay: { $ref: '#/components/schemas/NoticeChannels' }
+    NoticePage:
+      type: object
+      required: [items, settings, connected, publicKey]
+      properties:
+        settings: { $ref: '#/components/schemas/NoticeSettings' }
+        connected: { type: boolean }
+        deviceId: { $ref: '#/components/schemas/Id' }
+        publicKey: { type: string, description: Empty when Web Push is unavailable }
+        next: { type: string }
+        items:
+          type: array
+          items:
+            type: object
+            required: [id, topic, targetId, createdAt, read]
+            properties:
+              id: { type: string }
+              topic: { type: string, enum: [offer, paid, printing, ready, tracking, delay] }
+              targetId: { $ref: '#/components/schemas/Id' }
+              createdAt: { type: string, format: date-time }
+              shipAt: { type: string, format: date-time }
+              read: { type: boolean }
+    WebPushDevice:
+      type: object
+      required: [transport, endpoint, keys]
+      additionalProperties: false
+      properties:
+        transport: { type: string, enum: [web] }
+        endpoint: { type: string, format: uri, maxLength: 2048 }
+        keys:
+          type: object
+          additionalProperties: false
+          required: [auth, p256dh]
+          properties:
+            auth: { type: string }
+            p256dh: { type: string }
     Id: { type: string, format: uuid }
     Time: { type: string, format: date-time }
     Text: { type: string, minLength: 1 }
@@ -73,6 +128,35 @@ components:
       required: [token]
       properties:
         token: { $ref: '#/components/schemas/Text' }
+    DeliveryDetails:
+      type: object
+      additionalProperties: false
+      required: [fullName, email, phone, postalCode, city, street, house]
+      properties:
+        fullName: { type: string, maxLength: 254 }
+        email: { type: string, format: email, maxLength: 254 }
+        phone: { type: string, maxLength: 254 }
+        postalCode: { type: string, pattern: '^[0-9]{6}$' }
+        city: { type: string, maxLength: 254 }
+        street: { type: string, maxLength: 254 }
+        house: { type: string, maxLength: 254 }
+        flat: { type: string, maxLength: 254 }
+    CustomerDevice:
+      type: object
+      required: [public_id, device, started_at, expires_at, current]
+      properties:
+        public_id: { type: string, format: uuid }
+        device: { type: string }
+        started_at: { type: [string, 'null'], format: date-time }
+        expires_at: { type: string, format: date-time }
+        current: { type: boolean }
+    CustomerProfile:
+      type: object
+      required: [email, emailVerified]
+      properties:
+        emailVerified: { type: boolean }
+        email: { type: string, format: email }
+        delivery: { $ref: '#/components/schemas/DeliveryDetails' }
     Login:
       type: object
       required: [email, password]
@@ -97,6 +181,8 @@ components:
     Geometry:
       type: object
       properties:
+        faceColors: { type: array, items: { type: string } }
+        faceSlots: { type: string, contentEncoding: base64 }
         parts: { type: array, items: { $ref: '#/components/schemas/GeometryPart' } }
         positions: { type: array, items: { type: number } }
         positionsF32:
@@ -210,10 +296,47 @@ components:
       type: object
       properties:
         deferWebhook: { type: boolean }
+    PrintColors:
+      type: object
+      required: [parts]
+      properties:
+        parts:
+          type: array
+          minItems: 1
+          maxItems: 32
+          items:
+            type: object
+            required: [partId, spoolId]
+            properties:
+              partId: { $ref: '#/components/schemas/Id' }
+              spoolId: { $ref: '#/components/schemas/Id' }
+              paint: { $ref: '#/components/schemas/FacePaint' }
+        colors: { type: array, readOnly: true, items: { type: string } }
+    ModelSummary:
+      type: object
+      required: [id, version, state, createdAt, sizeBytes]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        version: { type: integer, minimum: 1 }
+        state: { $ref: '#/components/schemas/ModelState' }
+        fileName: { type: string }
+        createdAt: { $ref: '#/components/schemas/Time' }
+        sizeBytes: { type: integer, minimum: 0 }
+        colors: { type: array, items: { type: string } }
+        parts: { type: array, items: { $ref: '#/components/schemas/GeometryPart' } }
+        views: { type: array, items: { type: string, contentEncoding: base64 } }
+    LibraryModel:
+      type: object
+      required: [id, versions]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        versions: { type: array, minItems: 1, items: { $ref: '#/components/schemas/ModelSummary' } }
     Model:
       type: object
       required: [id, state, versionId]
       properties:
+        printColors: { $ref: '#/components/schemas/PrintColors' }
+        fileName: { type: string }
         geometry: { $ref: '#/components/schemas/Geometry' }
         versionId: { $ref: '#/components/schemas/Id' }
         id: { $ref: '#/components/schemas/Id' }
@@ -254,6 +377,28 @@ components:
               minItems: 3
               maxItems: 3
               items: { type: number, minimum: 0.001, maximum: 2000 }
+    SavedPrint:
+      type: object
+      required: [version, layer, parts, excluded, comment]
+      properties:
+        version: { type: string, description: Model version UUID or demo or favorite }
+        layer: { type: string }
+        parts:
+          type: array
+          minItems: 1
+          maxItems: 32
+          items:
+            type: object
+            required: [partId, spoolId, quantity]
+            properties:
+              partId: { type: string }
+              spoolId: { $ref: '#/components/schemas/Id' }
+              quantity: { type: integer, minimum: 1, maximum: 100 }
+              sizeMm: { type: array, minItems: 3, maxItems: 3, items: { type: number } }
+              paint: { $ref: '#/components/schemas/FacePaint' }
+        excluded: { type: array, items: { type: string } }
+        comment: { type: string }
+        answers: { type: object, additionalProperties: { type: string } }
     QuoteRequest:
       type: object
       required: [modelVersionId, parts, email]
@@ -405,7 +550,7 @@ components:
       type: object
       required: [email, role, password]
       properties:
-        password: { type: string, format: password, writeOnly: true, description: 12 to 72 UTF-8 bytes }
+        password: { type: string, format: password, writeOnly: true, description: 12 to 256 UTF-8 bytes }
         email: { $ref: '#/components/schemas/Text' }
         role: { $ref: '#/components/schemas/Role' }
     Printer:
@@ -611,6 +756,614 @@ paths:
         '409': { $ref: '#/components/responses/Problem' }
         '429': { $ref: '#/components/responses/Problem' }
         '500': { $ref: '#/components/responses/Problem' }
+  /model-versions/{id}/copy:
+    post:
+      operationId: copyModelVersion
+      summary: Copy a private model version into a separate model
+      description: Copy a private model version into a separate model.
+      security: [{ Guest: [] }]
+      parameters:
+        - $ref: '#/components/parameters/Id'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '202':
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Model' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '413': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Problem' }
+        '500': { $ref: '#/components/responses/Problem' }
+  /customer/prints:
+    get:
+      operationId: listSavedPrints
+      summary: List private print drafts and favorite settings
+      security: [{ Guest: [] }]
+      responses:
+        '200':
+          description: Saved prints
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [version, layer, spoolId]
+                      properties:
+                        version: { type: string }
+                        layer: { type: string }
+                        spoolId: { $ref: '#/components/schemas/Id' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
+        '500': { $ref: '#/components/responses/Problem' }
+  /customer/prints/{id}:
+    get:
+      operationId: readSavedPrint
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      summary: Read private print settings
+      security: [{ Guest: [] }]
+      responses:
+        '200':
+          description: Saved settings
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SavedPrint' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
+        '500': { $ref: '#/components/responses/Problem' }
+    put:
+      operationId: savePrint
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      summary: Save a draft by version or replace favorite settings
+      security: [{ Guest: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SavedPrint' }
+      responses:
+        '204': { description: Saved }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
+        '500': { $ref: '#/components/responses/Problem' }
+    delete:
+      operationId: removePrint
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      summary: Remove a draft or favorite settings
+      security: [{ Guest: [] }]
+      responses:
+        '204': { description: Removed }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
+        '500': { $ref: '#/components/responses/Problem' }
+  /customer/notifications:
+    get:
+      operationId: getNotifications
+      summary: Read notification settings and recent events
+      security: [{ Guest: [] }]
+      responses:
+        '200':
+          description: Notification history for the signed-in customer
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/NoticePage' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
+        '500': { $ref: '#/components/responses/Problem' }
+    put:
+      operationId: saveNotifications
+      summary: Save future notification channels
+      security: [{ Guest: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/NoticeSettings' }
+      responses:
+        '204': { description: Saved }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
+        '500': { $ref: '#/components/responses/Problem' }
+  /customer/notifications/before/{id}:
+    get:
+      operationId: olderNotifications
+      summary: List earlier notifications
+      security: [{ Guest: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, pattern: '^[1-9][0-9]*$' } }
+      responses:
+        '200':
+          description: Notification history for the signed-in customer
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/NoticePage' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
+        '500': { $ref: '#/components/responses/Problem' }
+  /customer/notifications/read/{id}:
+    put:
+      operationId: readNotification
+      summary: Mark one notification as read
+      security: [{ Guest: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, pattern: '^[1-9][0-9]*$' } }
+      responses:
+        '204': { description: Saved }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
+        '500': { $ref: '#/components/responses/Problem' }
+  /customer/push:
+    put:
+      operationId: registerPush
+      summary: Subscribe the current device
+      security: [{ Guest: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/WebPushDevice' }
+      responses:
+        '204': { description: Saved }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
+        '500': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Problem' }
+    delete:
+      operationId: revokePush
+      summary: Disconnect the current device
+      security: [{ Guest: [] }]
+      responses:
+        '204': { description: Saved }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
+        '500': { $ref: '#/components/responses/Problem' }
+  /customer/profile:
+    get:
+      operationId: getCustomerProfile
+      summary: Read account email and saved delivery details
+      description: Only available to registered customers. Existing quotes and orders stay unchanged.
+      security: [{ Guest: [] }]
+      responses:
+        '200':
+          description: Customer profile
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CustomerProfile' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
+        '500': { $ref: '#/components/responses/Problem' }
+    put:
+      operationId: saveCustomerProfile
+      summary: Replace saved delivery details
+      description: Only available to registered customers. Existing quotes and orders stay unchanged.
+      security: [{ Guest: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DeliveryDetails' }
+      responses:
+        '200':
+          description: Customer profile
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CustomerProfile' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
+        '500': { $ref: '#/components/responses/Problem' }
+    delete:
+      operationId: clearCustomerProfile
+      summary: Clear saved delivery details
+      description: Only available to registered customers. Existing quotes and orders stay unchanged.
+      security: [{ Guest: [] }]
+      responses:
+        '204': { description: Cleared }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
+        '500': { $ref: '#/components/responses/Problem' }
+  /customer/register:
+    post:
+      operationId: registerCustomer
+      summary: Register the current guest
+      description: Keep the current owner, invalidate guest sessions and links, and issue a customer session. Password must contain at least 8 Unicode code points and fit in 256 UTF-8 bytes.
+      security: [{ Guest: [] }]
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Login' }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Session' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
+        '500': { $ref: '#/components/responses/Problem' }
+  /customer/recovery:
+    post:
+      operationId: requestRecovery
+      summary: Request a password reset link
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [email]
+              properties:
+                email: { type: string, format: email, maxLength: 254 }
+      responses:
+        '202':
+          description: Request a password reset link
+        '400': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
+        '500': { $ref: '#/components/responses/Problem' }
+  /customer/reset:
+    post:
+      operationId: resetPassword
+      summary: Reset password and revoke all sessions
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [token, password]
+              properties:
+                token: { type: string }
+                password: { type: string, format: password, minLength: 8, maxLength: 256 }
+      responses:
+        '204':
+          description: Reset password and revoke all sessions
+        '400': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
+        '500': { $ref: '#/components/responses/Problem' }
+  /customer/verification:
+    post:
+      operationId: sendVerification
+      summary: Resend email verification code
+      security: [{ Guest: [] }]
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '202':
+          description: Resend email verification code
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
+        '500': { $ref: '#/components/responses/Problem' }
+  /customer/verify:
+    post:
+      operationId: verifyEmail
+      summary: Confirm the account email
+      security: [{ Guest: [] }]
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [code]
+              properties:
+                code: { type: string, pattern: '^[0-9]{6}$' }
+      responses:
+        '204':
+          description: Confirm the account email
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
+        '500': { $ref: '#/components/responses/Problem' }
+  /customer/password-code:
+    post:
+      operationId: sendPasswordCode
+      summary: Request a password change code
+      security: [{ Guest: [] }]
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '202':
+          description: Request a password change code
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
+        '500': { $ref: '#/components/responses/Problem' }
+  /customer/devices:
+    get:
+      operationId: listDevices
+      summary: List active sessions
+      security: [{ Guest: [] }]
+      responses:
+        '200':
+          description: List active sessions
+          content:
+            application/json:
+              schema: { type: object, required: [items], properties: { items: { type: array, items: { $ref: '#/components/schemas/CustomerDevice' } } } }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
+        '500': { $ref: '#/components/responses/Problem' }
+  /customer/revoke:
+    post:
+      operationId: revokeDevices
+      summary: Revoke a device by ID or use others to keep only this session
+      security: [{ Guest: [] }]
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [id]
+              properties:
+                id: { type: string }
+      responses:
+        '204':
+          description: Revoke a device by ID or use others to keep only this session
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
+        '500': { $ref: '#/components/responses/Problem' }
+  /customer/providers:
+    get:
+      operationId: listProviders
+      summary: List configured sign-in providers
+      security: []
+      responses:
+        '200':
+          description: List configured sign-in providers
+          content:
+            application/json:
+              schema: { type: object, required: [items], properties: { items: { type: array, items: { type: string, enum: [yandex, vk] } } } }
+        '400': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
+        '500': { $ref: '#/components/responses/Problem' }
+  /customer/oauth:
+    post:
+      operationId: beginLogin
+      summary: Start external login
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [provider]
+              properties:
+                provider: { type: string, enum: [yandex, vk] }
+      responses:
+        '200':
+          description: Start external login
+          content:
+            application/json:
+              schema: { type: object, required: [url, browser], properties: { url: { type: string }, browser: { type: string } } }
+        '400': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
+        '500': { $ref: '#/components/responses/Problem' }
+  /customer/link:
+    post:
+      operationId: linkIdentity
+      summary: Start linking an identity to a verified account
+      security: [{ Guest: [] }]
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [provider]
+              properties:
+                provider: { type: string, enum: [yandex, vk] }
+      responses:
+        '200':
+          description: Start linking an identity to a verified account
+          content:
+            application/json:
+              schema: { type: object, required: [url, browser], properties: { url: { type: string }, browser: { type: string } } }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
+        '500': { $ref: '#/components/responses/Problem' }
+  /customer/exchange:
+    post:
+      operationId: exchangeLogin
+      summary: Redeem browser-bound authorization code
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [provider, state, browser, code]
+              properties:
+                provider: { type: string, enum: [yandex, vk] }
+                state: { type: string }
+                browser: { type: string }
+                code: { type: string }
+                deviceId: { type: string }
+      responses:
+        '201':
+          description: Redeem browser-bound authorization code
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Session' }
+        '204': { description: Identity linked }
+        '401': { $ref: '#/components/responses/Problem' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
+        '500': { $ref: '#/components/responses/Problem' }
+  /customer/password:
+    post:
+      operationId: changeCustomerPassword
+      summary: Change the signed-in customer password
+      description: Revoke all previous sessions and return a replacement session for the current customer. Password must fit in 256 UTF-8 bytes.
+      security: [{ Guest: [] }]
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [password, code]
+              properties:
+                code: { type: string, pattern: '^[0-9]{6}$' }
+                password: { type: string, format: password, writeOnly: true, minLength: 8, maxLength: 256 }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Session' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
+        '500': { $ref: '#/components/responses/Problem' }
+  /customer/sessions:
+    post:
+      operationId: loginCustomer
+      summary: Sign in a customer
+      description: Sign in a customer.
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/Login'
+                - type: object
+                  properties:
+                    rememberMe: { type: boolean, default: false, description: Request a 30-day session instead of at most 24 hours }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Session'
+                  - type: object
+                    required: [rememberMe]
+                    properties:
+                      rememberMe: { type: boolean }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
+        '500': { $ref: '#/components/responses/Problem' }
   /operator/sessions:
     post:
       operationId: loginStaff
@@ -648,6 +1401,26 @@ paths:
         '429': { $ref: '#/components/responses/Problem' }
         '500': { $ref: '#/components/responses/Problem' }
   /models:
+    get:
+      operationId: listModels
+      summary: List private models and their versions
+      description: Returns the current owner's models with newest versions first and orthographic previews without vertex buffers.
+      security: [{ Guest: [] }]
+      responses:
+        '200':
+          description: Private model library
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [models]
+                properties:
+                  models: { type: array, items: { $ref: '#/components/schemas/LibraryModel' } }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
+        '500': { $ref: '#/components/responses/Problem' }
     post:
       operationId: uploadModel
       summary: Upload a model for processing
@@ -655,8 +1428,12 @@ paths:
       security: [{ Guest: [] }]
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
-        - name: X-Content-SHA256
+        - name: X-File-Name
           in: header
+          description: Percent-encoded UTF-8 base file name without a path
+          schema: { type: string }
+        - in: header
+          name: X-Content-SHA256
           schema: { type: string, pattern: '^[a-fA-F0-9]{64}$' }
       requestBody:
         required: true
@@ -687,8 +1464,12 @@ paths:
       parameters:
         - $ref: '#/components/parameters/Id'
         - $ref: '#/components/parameters/IdempotencyKey'
-        - name: X-Content-SHA256
+        - name: X-File-Name
           in: header
+          description: Percent-encoded UTF-8 base file name without a path
+          schema: { type: string }
+        - in: header
+          name: X-Content-SHA256
           schema: { type: string, pattern: '^[a-fA-F0-9]{64}$' }
       requestBody:
         required: true
@@ -725,6 +1506,27 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Model' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
+        '500': { $ref: '#/components/responses/Problem' }
+  /model-versions/{id}/colors:
+    put:
+      operationId: savePrintColors
+      summary: Save printing colors for a private model version
+      description: Replaces the part and face color choices without modifying the original file or existing quotes.
+      security: [{ Guest: [] }]
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PrintColors' }
+      responses:
+        '204': { description: Saved }
         '400': { $ref: '#/components/responses/Problem' }
         '401': { $ref: '#/components/responses/Problem' }
         '403': { $ref: '#/components/responses/Problem' }
@@ -1584,7 +2386,7 @@ paths:
   /orders:
     get:
       operationId: listOrders
-      summary: List order IDs for the current guest
+      summary: List order IDs for the current guest or customer
       description: Includes orders of the same owner after resuming a session.
       security: [{ Guest: [] }]
       responses:
@@ -1596,6 +2398,7 @@ paths:
                 type: object
                 required: [orders]
                 properties:
+                  email: { type: string, format: email, description: Present for registered customers }
                   models: { type: array, items: { type: string } }
                   quotes: { type: array, items: { type: string } }
                   orders: { type: array, items: { $ref: '#/components/schemas/Id' } }

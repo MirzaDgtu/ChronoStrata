@@ -11,28 +11,35 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// Local mailbox only. The unique message ID makes a crash between delivery and
-// acknowledgement safe. No network calls or external credentials are involved.
 func Deliver(ctx context.Context, db *pgxpool.Pool) error {
 	q := postgres.Queue{Pool: db, Channel: postgres.Outbox}
+	var failures error
 	for range 50 {
 		msg, err := q.Claim(ctx, time.Minute)
 		if errors.Is(err, pgx.ErrNoRows) {
-			return nil
+			return failures
 		}
 		if err != nil {
 			return err
 		}
-		_, err = db.Exec(ctx, `INSERT INTO local_mail(message_id,content)
+		if msg.Topic == "web_push" {
+			err = deliverPush(ctx, db, msg.Payload, pushClient)
+		} else {
+			_, err = db.Exec(ctx, `INSERT INTO local_mail(message_id,content)
  VALUES($1,jsonb_build_object('topic',$2::text,'body',$3::jsonb)) ON CONFLICT DO NOTHING`, msg.ID, msg.Topic, msg.Payload)
+		}
 		if err != nil {
-			return errors.Join(err, q.Retry(ctx, msg, time.Duration(msg.Attempt)*time.Second))
+			failures = errors.Join(failures, err)
+			if retryErr := q.Retry(ctx, msg, time.Duration(msg.Attempt)*time.Second); retryErr != nil {
+				return errors.Join(failures, retryErr)
+			}
+			continue
 		}
 		if err = q.Ack(ctx, msg); err != nil {
 			return err
 		}
 	}
-	return nil
+	return failures
 }
 
 func Sweep(ctx context.Context, db *pgxpool.Pool) error {
@@ -63,7 +70,7 @@ func Run(ctx context.Context, db *pgxpool.Pool, log *slog.Logger) {
 				log.Warn("reservation sweep failed")
 			}
 			if err := Deliver(work, db); err != nil && ctx.Err() == nil {
-				log.Warn("local mailbox delivery failed")
+				log.Warn("notification delivery failed")
 			}
 			cancel()
 		}

@@ -69,11 +69,24 @@ func listOrders(r *request) (any, error) {
 		return nil, err
 	}
 	var quotes, models []string
-	err = r.row(`SELECT ARRAY(SELECT q.id::text FROM quotes q JOIN model_versions v ON v.id=q.model_version_id JOIN model_files f ON f.id=v.model_file_id WHERE f.owner_id=$1 ORDER BY q.created_at DESC),ARRAY(SELECT id::text FROM model_files WHERE owner_id=$1 ORDER BY created_at DESC)`, r.user).Scan(&quotes, &models)
-	return object{"orders": ids, "quotes": quotes, "models": models}, err
+	var email *string
+	err = r.row(`SELECT ARRAY(SELECT q.id::text FROM quotes q JOIN model_versions v ON v.id=q.model_version_id JOIN model_files f ON f.id=v.model_file_id WHERE f.owner_id=$1 ORDER BY q.created_at DESC),ARRAY(SELECT id::text FROM model_files WHERE owner_id=$1 ORDER BY created_at DESC),
+ (SELECT email FROM customer_accounts WHERE principal_id=$1)`, r.user).Scan(&quotes, &models, &email)
+	result := object{"orders": ids, "quotes": quotes, "models": models}
+	if email != nil {
+		result["email"] = *email
+	}
+	return result, err
 }
 
 func checkout(r *request) (any, error) {
+	var blocked bool
+	if err := r.row("SELECT EXISTS(SELECT 1 FROM customer_accounts WHERE principal_id=$1 AND verified_at IS NULL)", r.user).Scan(&blocked); err != nil {
+		return nil, err
+	}
+	if blocked {
+		return nil, unverified
+	}
 	if !accepting() {
 		return nil, unavailable
 	}
