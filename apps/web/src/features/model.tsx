@@ -25,6 +25,7 @@ export function Scene({
   onPart,
   inks,
   demo = false,
+  topView = false,
   pending = false,
   visible,
 }: {
@@ -38,6 +39,7 @@ export function Scene({
   onPart?: (index: number) => void;
   inks?: string[];
   demo?: boolean;
+  topView?: boolean;
   pending?: boolean;
   visible?: (ok: boolean) => void;
 }) {
@@ -80,7 +82,11 @@ export function Scene({
     import("./viewer")
       .then(({ createViewer }) => {
         if (!active || !canvas.current) return;
-        const v = (view.current = createViewer(canvas.current, setZoom));
+        const v = (view.current = createViewer(
+          canvas.current,
+          setZoom,
+          topView,
+        ));
         v.setPart(positions, geometry?.parts, paint.current.dimensions);
         v.setColor(paint.current.colors[0] || "#ff7138");
         v.paint(
@@ -105,7 +111,7 @@ export function Scene({
       view.current?.dispose();
       view.current = null;
     };
-  }, [demo, geometry?.parts?.map((x) => x.partId).join(",")]);
+  }, [demo, topView, geometry?.parts?.map((x) => x.partId).join(",")]);
   useEffect(() => {
     const v = view.current;
     if (!v) return;
@@ -200,13 +206,14 @@ export function Scene({
             <button
               className="icon"
               aria-label="Повернуть"
-              onClick={() => view.current?.rotate(175, 0)}
+              onClick={() => view.current?.turn()}
             >
               <Rotate3D />
             </button>
             <button
               className="icon"
-              aria-label="Исходный вид"
+              aria-label={topView ? "Вид сверху" : "Исходный вид"}
+              title={topView ? "Вид сверху" : "Исходный вид"}
               onClick={() => view.current?.reset()}
             >
               <RotateCcw />

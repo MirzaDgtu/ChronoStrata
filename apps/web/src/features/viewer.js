@@ -63,7 +63,7 @@ function filament(demo) {
   return material;
 }
 
-export function createViewer(canvas, onZoom = (value) => {}) {
+export function createViewer(canvas, onZoom = (value) => {}, topView = false) {
   const renderer = new WebGLRenderer({ canvas, alpha: true, antialias: true });
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = VSMShadowMap;
@@ -94,7 +94,13 @@ export function createViewer(canvas, onZoom = (value) => {}) {
   let brush, selectPart, panMode;
   let drag, regions, preview, rawColors, savedInks;
   const axes = Array.from(document.querySelectorAll("#axes g"));
-  const origin = { yaw: 0.69, elevation: 0.56, zoom: 1, x: 0, y: 0 };
+  const origin = {
+    yaw: topView ? 0 : 0.69,
+    elevation: topView ? 1.57 : 0.56,
+    zoom: 1,
+    x: 0,
+    y: 0,
+  };
   let view = { ...origin };
   let width, height, part, material, frame;
   const color = new Color();
@@ -413,6 +419,10 @@ export function createViewer(canvas, onZoom = (value) => {}) {
     setPart,
     reset,
     zoom,
+    turn() {
+      if (topView && view.elevation === origin.elevation) rotate(80, -85);
+      else rotate(175, 0);
+    },
     rotate,
     edit(tool, select, pan) {
       if (

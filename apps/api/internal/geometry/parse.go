@@ -6,6 +6,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -14,8 +15,6 @@ const maxFaces = 100_000
 const maxBinaryFaces = 500_000
 
 var ErrBinaryFaceLimit = errors.New("binary STL exceeds triangle limit")
-
-const maxXML = 12 << 20
 
 var invalid = errors.New("invalid or unsupported geometry")
 
@@ -70,19 +69,18 @@ func Parse(b []byte) (Model, error) {
 		}
 	}
 	m.preview()
-	// Only binary STL can exceed maxFaces. Preserve its original float32
-	// coordinates without expanding millions of numbers into decimal JSON.
-	if len(m.Positions) > maxFaces*9 {
+	// Keep the browser payload bounded. Never read STL offsets from ZIP input.
+	if len(m.Positions) > maxFaces*9 || slices.Contains(m.Warnings, PreviewOnly) {
 		m.PositionsF32 = make([]byte, 0, len(m.Positions)*4)
-		for i := 84; i < len(b); i += 50 {
-			m.PositionsF32 = append(m.PositionsF32, b[i+12:i+48]...)
+		for _, x := range m.Positions {
+			m.PositionsF32 = binary.LittleEndian.AppendUint32(m.PositionsF32, math.Float32bits(float32(x)))
 		}
 		m.Positions = nil
 	}
 	return m, nil
 }
 
-// UnpackPositions restores the full mesh for print export.
+// UnpackPositions restores the XYZ buffer. A preview remains approximate.
 func (m *Model) UnpackPositions() error {
 	if len(m.PositionsF32) == 0 {
 		return nil

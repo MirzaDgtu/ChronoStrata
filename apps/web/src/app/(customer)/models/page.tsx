@@ -151,7 +151,11 @@ function ModelCard({ model }: { model: S["LibraryModel"] }) {
           })}{" "}
           КиБ
         </p>
-        <p>{status(v.state)}</p>
+        <p>
+          {v.warnings?.includes("3mf_preview_only")
+            ? "Только просмотр"
+            : status(v.state)}
+        </p>
         {palette.length > 0 && (
           <div
             className="line"

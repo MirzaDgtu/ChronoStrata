@@ -25,7 +25,7 @@ func TestLibraryListsOnlyOwnedVersionsWithoutMesh(t *testing.T) {
 	_, err := s.db.Exec(t.Context(), `WITH f AS (INSERT INTO model_files(owner_id)
  SELECT principal_id FROM access_sessions WHERE token_hash=$1 RETURNING id)
  INSERT INTO model_versions(model_file_id,version,state,storage_key,metadata)
- SELECT f.id,n,'ready','private-key','{"views":["top","front"],"parts":[{"sizeMm":[8,3,5]}],"positions":[1,2,3]}' FROM f CROSS JOIN generate_series(1,2) n`, digest(owner))
+ SELECT f.id,n,'ready','private-key','{"warnings":["3mf_preview_only"],"views":["top","front"],"parts":[{"sizeMm":[8,3,5]}],"positions":[1,2,3]}' FROM f CROSS JOIN generate_series(1,2) n`, digest(owner))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -34,6 +34,9 @@ func TestLibraryListsOnlyOwnedVersionsWithoutMesh(t *testing.T) {
 	}
 	result := call("GET", "/models", owner, "", "", 200)
 	data, _ := json.Marshal(result)
+	if !strings.Contains(string(data), `"warnings":["3mf_preview_only"]`) {
+		t.Fatal("library must identify preview-only models")
+	}
 	if strings.Contains(string(data), "private-key") || strings.Contains(string(data), "positions") {
 		t.Fatal("library must omit source and mesh")
 	}

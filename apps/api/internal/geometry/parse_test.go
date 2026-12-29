@@ -64,7 +64,7 @@ func Test3MF(t *testing.T) {
 	if err != nil || m.Parts[0].Size[0] != 25.4 {
 		t.Fatalf("3MF: %v", err)
 	}
-	for _, bad := range []string{strings.Replace(xml, "<triangle ", "<triangle pid=\"4\" ", 1), strings.Replace(xml, "<item ", "<item transform=\"bad\" ", 1), strings.Repeat(" ", maxXML+1)} {
+	for _, bad := range []string{strings.Replace(xml, "<triangle ", "<triangle pid=\"4\" ", 1), strings.Replace(xml, "<item ", "<item transform=\"bad\" ", 1), strings.Repeat(" ", poolThreshold+1)} {
 		if _, err := Parse(archive(bad)); err == nil {
 			t.Fatal("unsafe archive accepted")
 		}

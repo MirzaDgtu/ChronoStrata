@@ -18,6 +18,32 @@ import (
 	"github.com/google/uuid"
 )
 
+func TestPreviewOnlyModelCannotBeConfirmedOrQuoted(t *testing.T) {
+	t.Setenv("PILOT_MODE", "test")
+	for _, state := range []string{"awaiting_confirmation", "ready"} {
+		t.Run(state, func(t *testing.T) {
+			s, call := setup(t)
+			guest := call("POST", "/guest/sessions", "", "guest", "", 201)["token"].(string)
+			part := uuid.NewString()
+			metadata := fmt.Sprintf(`{"warnings":["3mf_paint_ignored","3mf_preview_only"],"parts":[{"partId":%q,"sizeMm":[45,45,10]}]}`, part)
+			var model, version string
+			err := s.db.QueryRow(t.Context(), `WITH f AS (INSERT INTO model_files(owner_id)
+ SELECT principal_id FROM access_sessions WHERE token_hash=$1 RETURNING id)
+ INSERT INTO model_versions(model_file_id,version,state,storage_key,metadata)
+ SELECT id,1,$2,'fixture',$3 FROM f RETURNING model_file_id,id`, digest(guest), state, metadata).Scan(&model, &version)
+			if err != nil {
+				t.Fatal(err)
+			}
+			call("POST", "/model-versions/"+version+"/confirm", guest, uuid.NewString(), "", 409)
+			if got := call("GET", "/models/"+model, guest, "", "", 200)["state"]; got != state {
+				t.Fatalf("state changed to %v", got)
+			}
+			input := fmt.Sprintf(`{"modelVersionId":%q,"parts":[{"partId":%q,"quantity":1,"spoolId":%q}],"email":"client@example.test"}`, version, part, uuid.NewString())
+			call("POST", "/quotes", guest, uuid.NewString(), input, 409)
+		})
+	}
+}
+
 func TestOrderLifecycle(t *testing.T) {
 	for _, scenario := range []string{"paint", "revision", "reject", "production", "defects", "late", "webhook", "rollback", "overlap", "cancel", "reservation", "reconcile", "missing_event_cancel", "shortage", "stale", "replace", "pause", "expired"} {
 		t.Run(scenario, func(t *testing.T) { runOrder(t, scenario) })

@@ -1,5 +1,11 @@
 "use client";
-import { useState, useEffect, useRef, type CSSProperties } from "react";
+import {
+  useState,
+  useEffect,
+  useRef,
+  type CSSProperties,
+  type DragEvent,
+} from "react";
 import {
   Box,
   Upload,
@@ -54,49 +60,55 @@ export default function Config({ id }: { id?: string }) {
         .then((x) => set(x.models?.[0] || ""))
         .catch(() => {});
   }, [id]);
+  const previewOnly =
+    model.data !== "demo" &&
+    model.data?.geometry?.warnings?.includes("3mf_preview_only");
+  const orderTitle = (
+    <Title
+      extra={
+        <ol className="steps">
+          <li>
+            <button onClick={() => document.getElementById("pick")?.click()}>
+              <span>
+                <Check />
+              </span>
+              Модель
+            </button>
+          </li>
+          <li aria-current="step">
+            <span>2</span>Параметры
+          </li>
+          <li>
+            <button
+              onClick={() => {
+                const next = document.getElementById(
+                  "request",
+                ) as HTMLButtonElement | null;
+                if (!next?.disabled) next?.click();
+                else {
+                  const target = id
+                    ? document.querySelector(
+                        "#confirm:enabled:not(:checked)",
+                      ) || document.getElementById("request-hint")
+                    : document.getElementById("pick");
+                  target?.scrollIntoView({ block: "center" });
+                  if (target instanceof HTMLElement)
+                    target.focus({ preventScroll: true });
+                }
+              }}
+            >
+              <span>3</span>Заявка
+            </button>
+          </li>
+        </ol>
+      }
+    >
+      Новый заказ
+    </Title>
+  );
   return (
     <>
-      <Title
-        extra={
-          <ol className="steps">
-            <li>
-              <button onClick={() => document.getElementById("pick")?.click()}>
-                <span>
-                  <Check />
-                </span>
-                Модель
-              </button>
-            </li>
-            <li aria-current="step">
-              <span>2</span>Параметры
-            </li>
-            <li>
-              <button
-                onClick={() => {
-                  const next = document.getElementById(
-                    "request",
-                  ) as HTMLButtonElement | null;
-                  if (!next?.disabled) next?.click();
-                  else {
-                    const target = id
-                      ? document.querySelector(
-                          "#confirm:enabled:not(:checked)",
-                        ) || document.getElementById("request-hint")
-                      : document.getElementById("pick");
-                    target?.scrollIntoView({ block: "center" });
-                    if (target instanceof HTMLElement)
-                      target.focus({ preventScroll: true });
-                  }
-                }}
-              >
-                <span>3</span>Заявка
-              </button>
-            </li>
-          </ol>
-        }
-      >
-        Новый заказ
-      </Title>
+      {previewOnly ? <Title>Раскладка на столе</Title> : orderTitle}
       {last && (
         <p className="notice">
           <a href={"/models/" + last}>Продолжить последнюю модель</a> или
@@ -112,6 +124,7 @@ export default function Config({ id }: { id?: string }) {
               : model.data.versionId + model.data.state
           }
           m={model.data === "demo" ? undefined : model.data}
+          previewOnly={previewOnly}
           spools={cat.data?.spools || []}
           refresh={model.refresh}
           catalog={
@@ -153,11 +166,13 @@ export function readDraft(version: string): Draft {
 }
 function Editor({
   m,
+  previewOnly,
   spools,
   refresh,
   catalog,
 }: {
   m?: S["Model"];
+  previewOnly?: boolean;
   spools: Spool[];
   refresh: () => void;
   catalog: React.ReactNode;
@@ -361,6 +376,44 @@ function Editor({
   const original = !!m && !draft.printView;
   const neutral = "#c3c9ce";
   const sources = parts.map((p) => p.color?.slice(0, 7) || neutral);
+  const workspace = {
+    className: "workspace",
+    onDragOver: (e: DragEvent) => e.preventDefault(),
+    onDrop(e: DragEvent) {
+      e.preventDefault();
+      if (e.dataTransfer.files.length === 1) upload(e.dataTransfer.files[0]);
+      else alert("Выберите один файл");
+    },
+  };
+  const helpDialog = (
+    <dialog
+      className={help === "/materials" ? "guide-dialog" : undefined}
+      ref={dialog}
+      onCancel={(e) => {
+        e.preventDefault();
+        history.back();
+      }}
+    >
+      <button
+        className="icon"
+        aria-label="Закрыть"
+        onClick={() => history.back()}
+      >
+        <X />
+      </button>
+      {help === "#plastic" ? (
+        <>
+          <h2>Пластик и цвет</h2>
+          <PlasticPicker selected={chosen} spools={spools} choose={pick} />
+        </>
+      ) : (
+        <>
+          <h2>{help === "/materials" ? "Материалы" : "Как это работает"}</h2>
+          <Help url={help} />
+        </>
+      )}
+    </dialog>
+  );
   const assigned = rows.map((r) => spools.find((s) => s.id === r.spoolId));
   // The server snapshots the labels in first-use order, including paint slots.
   const savedIds = [
@@ -401,6 +454,116 @@ function Editor({
       download(colorFile(name, geometry, filtered, spoolColor, exportOriginal));
     });
   }
+  const fileBar = (
+    <div className="stage-head">
+      <div className="file">
+        <Box />
+        <strong title={name}>{name}</strong>
+        {!m && <small>Пример</small>}
+      </div>
+      <input
+        type="file"
+        ref={file}
+        hidden
+        accept=".stl,.3mf"
+        onChange={(e) => {
+          upload(e.target.files?.[0]);
+          e.target.value = "";
+        }}
+      />
+      <div className="file-actions">
+        <button
+          disabled={a.busy}
+          className="outlined"
+          id="pick"
+          onClick={() => file.current?.click()}
+        >
+          <Upload />
+          Загрузить
+          <span>
+            {m?.state === "rejected" ? " исправленный файл" : " модель"}
+          </span>
+        </button>
+        {!previewOnly &&
+        (m?.geometry?.positionsF32 || m?.geometry?.positions?.length) &&
+        filtered.length > 0 ? (
+          <button
+            className="outlined"
+            title={withColor ? "Выбрать формат файла" : "Скачать STL без цвета"}
+            aria-haspopup={withColor ? "dialog" : undefined}
+            disabled={a.busy}
+            onClick={() =>
+              withColor ? saveDialog.current?.showModal() : saveFile("stl")
+            }
+          >
+            <Download /> Сохранить STL
+          </button>
+        ) : null}
+      </div>
+    </div>
+  );
+  if (previewOnly && m && current)
+    return (
+      <>
+        <div {...workspace}>
+          <section className="model">
+            {a.feedback}
+            <Scene
+              geometry={m.geometry}
+              pending={uploading}
+              colors={parts.map((part, i) =>
+                i === index ? palette[3] : part.color?.slice(0, 7) || "#8999a5",
+              )}
+              index={index}
+              onPart={select}
+              topView
+            >
+              {fileBar}
+            </Scene>
+            <div className="dimensions" aria-live="polite">
+              <span>
+                Модель {index + 1} из {parts.length}
+              </span>
+              <strong>{formatSize(current.sizeMm)} мм</strong>
+            </div>
+          </section>
+          <section className="panel">
+            <div className="panel-title">
+              <h2>Только просмотр</h2>
+              <span>3MF</span>
+            </div>
+            <p>
+              Раскладка сохранена из проекта. Для просмотра больших сборок мы
+              упрощаем сетку. Мелкие детали и цвета могут отличаться от
+              оригинала.
+            </p>
+            <label>
+              Модель на столе
+              <select
+                value={index}
+                onChange={(e) => select(Number(e.target.value))}
+              >
+                {parts.map((part, i) => (
+                  <option key={part.partId} value={i}>
+                    Модель {i + 1}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <p className="muted">
+              Выбранная модель подсвечена оранжевым. Нажмите на другую модель,
+              чтобы увидеть её габариты. Перетаскивайте раскладку для поворота.
+            </p>
+            <p>
+              Для упрощённой сетки недоступны раскраска, экспорт и заказ печати.
+              Для заказа загрузите отдельную модель в STL или 3MF.
+            </p>
+          </section>
+        </div>
+        {reductionDialog}
+        {helpDialog}
+      </>
+    );
   const example = !m && !spools.length;
   const choices = colorsFor(spools, chosen?.material ?? "", chosen).filter(
     (s) => s.id !== chosen?.id,
@@ -452,16 +615,7 @@ function Editor({
             : "На следующем шаге заполните заявку. Стоимость и срок подтвердит мастер.";
   return (
     <>
-      <div
-        className="workspace"
-        onDragOver={(e) => e.preventDefault()}
-        onDrop={(e) => {
-          e.preventDefault();
-          if (e.dataTransfer.files.length === 1)
-            upload(e.dataTransfer.files[0]);
-          else alert("Выберите один файл");
-        }}
-      >
+      <div {...workspace}>
         <section className="model">
           {a.feedback}
           <Scene
@@ -484,58 +638,7 @@ function Editor({
             onPart={parts.length > 1 ? select : undefined}
             inks={!original ? extras.map(spoolColor) : undefined}
           >
-            <div className="stage-head">
-              <div className="file">
-                <Box />
-                <strong title={name}>{name}</strong>
-                {!m && <small>Пример</small>}
-              </div>
-              <input
-                type="file"
-                ref={file}
-                hidden
-                accept=".stl,.3mf"
-                onChange={(e) => {
-                  upload(e.target.files?.[0]);
-                  e.target.value = "";
-                }}
-              />
-              <div className="file-actions">
-                <button
-                  disabled={a.busy}
-                  className="outlined"
-                  id="pick"
-                  onClick={() => file.current?.click()}
-                >
-                  <Upload />
-                  Загрузить
-                  <span>
-                    {m?.state === "rejected" ? " исправленный файл" : " модель"}
-                  </span>
-                </button>
-                {(m?.geometry?.positionsF32 ||
-                  m?.geometry?.positions?.length) &&
-                filtered.length > 0 ? (
-                  <button
-                    className="outlined"
-                    title={
-                      withColor
-                        ? "Выбрать формат файла"
-                        : "Скачать STL без цвета"
-                    }
-                    aria-haspopup={withColor ? "dialog" : undefined}
-                    disabled={a.busy}
-                    onClick={() =>
-                      withColor
-                        ? saveDialog.current?.showModal()
-                        : saveFile("stl")
-                    }
-                  >
-                    <Download /> Сохранить STL
-                  </button>
-                ) : null}
-              </div>
-            </div>
+            {fileBar}
             {mesh && (
               <PaintTools
                 tool={tool}
@@ -726,7 +829,12 @@ function Editor({
                       ? "Сбой обработки на сервере. Загрузите файл снова."
                       : "Проверьте целостность и лимиты. Для раскраски экспортируйте отдельные сетки с применёнными преобразованиями."}
                 </p>
-              ) : m.geometry?.warnings?.length ? (
+              ) : m.geometry?.warnings?.includes("3mf_paint_ignored") ? (
+                <p>
+                  Раскраска слайсера не перенесена. Проверьте цвета перед
+                  печатью.
+                </p>
+              ) : m.geometry?.warnings?.includes("stl_assumed_mm") ? (
                 <p>
                   Единицы STL приняты за миллиметры. Сверьте размеры по X, Y, Z.
                 </p>
@@ -970,33 +1078,7 @@ function Editor({
           STL без цвета
         </button>
       </dialog>
-      <dialog
-        className={help === "/materials" ? "guide-dialog" : undefined}
-        ref={dialog}
-        onCancel={(e) => {
-          e.preventDefault();
-          history.back();
-        }}
-      >
-        <button
-          className="icon"
-          aria-label="Закрыть"
-          onClick={() => history.back()}
-        >
-          <X />
-        </button>
-        {help === "#plastic" ? (
-          <>
-            <h2>Пластик и цвет</h2>
-            <PlasticPicker selected={chosen} spools={spools} choose={pick} />
-          </>
-        ) : (
-          <>
-            <h2>{help === "/materials" ? "Материалы" : "Как это работает"}</h2>
-            <Help url={help} />
-          </>
-        )}
-      </dialog>
+      {helpDialog}
     </>
   );
 }

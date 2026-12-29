@@ -11,6 +11,7 @@ import (
 )
 
 type versionSummary struct {
+	Warnings  json.RawMessage `json:"warnings,omitempty"`
 	Colors    json.RawMessage `json:"colors,omitempty"`
 	ID        string          `json:"id"`
 	Version   int             `json:"version"`
@@ -38,7 +39,7 @@ func uploadName(header string) (string, bool) {
 func (s *Service) library(w http.ResponseWriter, r *http.Request, a actor) int {
 	// Fetch projections only. The full vertex buffers stay behind GET /models/{id}.
 	rows, err := s.db.Query(r.Context(), `SELECT f.id,v.id,v.version,v.state,v.file_name,v.created_at,
- coalesce(v.size_bytes,0),nullif(v.metadata->'parts','null'::jsonb),nullif(v.metadata->'views','null'::jsonb),coalesce(v.print_colors->'colors',CASE WHEN v.metadata ? 'faceColors' THEN jsonb_build_array(v.metadata->'parts'->0->>'color') || (v.metadata->'faceColors') END)
+ coalesce(v.size_bytes,0),nullif(v.metadata->'warnings','null'::jsonb),nullif(v.metadata->'parts','null'::jsonb),nullif(v.metadata->'views','null'::jsonb),coalesce(v.print_colors->'colors',CASE WHEN v.metadata ? 'faceColors' THEN jsonb_build_array(v.metadata->'parts'->0->>'color') || (v.metadata->'faceColors') END)
  FROM model_files f JOIN model_versions v ON v.model_file_id=f.id
  WHERE f.owner_id=$1 ORDER BY f.created_at DESC,f.id,v.version DESC`, a.id)
 	if err != nil {
@@ -49,7 +50,7 @@ func (s *Service) library(w http.ResponseWriter, r *http.Request, a actor) int {
 	for rows.Next() {
 		var id string
 		var v versionSummary
-		if err := rows.Scan(&id, &v.ID, &v.Version, &v.State, &v.FileName, &v.CreatedAt, &v.SizeBytes, &v.Parts, &v.Views, &v.Colors); err != nil {
+		if err := rows.Scan(&id, &v.ID, &v.Version, &v.State, &v.FileName, &v.CreatedAt, &v.SizeBytes, &v.Warnings, &v.Parts, &v.Views, &v.Colors); err != nil {
 			return 500
 		}
 		if len(models) == 0 || models[len(models)-1].ID != id {
