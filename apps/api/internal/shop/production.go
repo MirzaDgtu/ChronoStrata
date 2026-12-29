@@ -108,8 +108,11 @@ func attempt(r *request) (any, error) {
 			return nil, invalid
 		}
 		p := in.Parts[0]
-		if p.PartID != partID || p.Good < 0 || p.Defective < 0 || p.Good > remaining || p.Defective != remaining-p.Good ||
-			(in.State == "failed" && (r.reason == "" || p.Good != 0)) {
+		if p.PartID != partID || p.Good < 0 || p.Good > remaining || p.Defective != remaining-p.Good {
+			return nil, invalid
+		}
+		// A partial batch succeeds as an attempt, but the job still needs a reprint.
+		if (in.State == "failed") != (p.Good == 0) || (p.Defective > 0 && r.reason == "") {
 			return nil, invalid
 		}
 		err = r.row("UPDATE print_attempts SET state=$2,reason=$3,ended_at=now() WHERE job_id=$1 AND state='running' RETURNING id", r.id, in.State, r.reason).Scan(&id)
@@ -294,12 +297,16 @@ func delivered(r *request) (any, error) {
 
 func dashboard(r *request) (any, error) {
 	var data json.RawMessage
-	err := r.row(`SELECT jsonb_build_object(
- 'role',$1::text,'paymentOrders',(SELECT coalesce(jsonb_object_agg(p.id,p.order_id),'{}') FROM payments p JOIN sandbox_charges c ON c.payment_id=p.id WHERE p.state='requires_review' OR (c.paid AND p.state='pending')),
+	err := r.row(`WITH review AS (
+ SELECT p.id,p.order_id FROM payments p JOIN sandbox_charges c ON c.payment_id=p.id
+ WHERE c.refunded<c.amount AND (p.state='requires_review' OR (c.paid AND p.state='pending'))
+ )
+ SELECT jsonb_build_object(
+ 'role',$1::text,'paymentOrders',(SELECT coalesce(jsonb_object_agg(id,order_id),'{}') FROM review),
  'orders',(SELECT coalesce(jsonb_agg(id),'[]') FROM orders WHERE state NOT IN ('completed','cancelled')),
  'printers',(SELECT coalesce(jsonb_agg(jsonb_build_object('id',id,'name',name,'state',state) ORDER BY name),'[]') FROM printers),
  'reviews',(SELECT coalesce(jsonb_agg(id),'[]') FROM quotes WHERE state='pending_operator'),
- 'payments',(SELECT coalesce(jsonb_agg(p.id),'[]') FROM payments p JOIN sandbox_charges c ON c.payment_id=p.id WHERE p.state='requires_review' OR (c.paid AND p.state='pending')),
+ 'payments',(SELECT coalesce(jsonb_agg(id),'[]') FROM review),
  'dead',(SELECT count(*) FROM messages WHERE state='dead'),
  'overdue',(SELECT count(*) FROM messages WHERE state='leased' AND available_at<now()),
  'pendingMail',(SELECT count(*) FROM messages WHERE channel='outbox' AND topic<>'web_push' AND state<>'done'),

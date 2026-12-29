@@ -454,16 +454,21 @@ test("pilot", async ({ page: p, browser }) => {
   expect(jobs).toHaveLength(2);
   await sizes(op, "card");
   for (const [idx, good, bad] of [
+    [0, 0, 4],
     [0, 3, 1],
     [1, 2, 0],
     [0, 1, 0],
   ]) {
     await op.goto(jobs[idx]);
-    if (bad) {
+    if (good === 0) {
       const url = await op
         .getByText("Скачать согласованный STL")
         .getAttribute("href");
-      const response = await op.request.get(url!);
+      let response = await op.request.get(url!);
+      if (response.status() === 429) {
+        await new Promise((resolve) => setTimeout(resolve, 61000));
+        response = await op.request.get(url!);
+      }
       expect(response.ok()).toBeTruthy();
       const stl = await response.body();
       expect(stl.readUInt32LE(80)).toBe(1);
@@ -474,7 +479,7 @@ test("pilot", async ({ page: p, browser }) => {
         expect(Math.max(...values) - Math.min(...values)).toBe(mm);
       }
     }
-    if (bad || idx) {
+    if (good === 0 || idx === 1) {
       await op.locator("input[type=checkbox]").check();
       await click(op, "Назначить стол");
     }
@@ -482,7 +487,11 @@ test("pilot", async ({ page: p, browser }) => {
     await op.locator("input[type=checkbox]").check();
     await click(op, "Зафиксировать запуск");
     await fill(op, { good: String(good), defective: String(bad) });
-    if (bad) await sizes(op, "job");
+    if (bad) {
+      await expect(op.locator("[name=reason]")).toHaveAttribute("required", "");
+      await fill(op, { reason: "Отслоение" });
+      if (good) await sizes(op, "job");
+    }
     await click(op, "Завершить попытку");
     await expect(op.locator("[name=good]")).toHaveCount(0);
   }

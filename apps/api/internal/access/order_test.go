@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -18,7 +19,7 @@ import (
 )
 
 func TestOrderLifecycle(t *testing.T) {
-	for _, scenario := range []string{"paint", "revision", "reject", "production", "late", "webhook", "rollback", "overlap", "cancel", "reservation", "reconcile", "missing_event_cancel", "shortage", "stale", "replace", "pause", "expired"} {
+	for _, scenario := range []string{"paint", "revision", "reject", "production", "defects", "late", "webhook", "rollback", "overlap", "cancel", "reservation", "reconcile", "missing_event_cancel", "shortage", "stale", "replace", "pause", "expired"} {
 		t.Run(scenario, func(t *testing.T) { runOrder(t, scenario) })
 	}
 }
@@ -191,15 +192,21 @@ func runOrder(t *testing.T, scenario string) {
 		if len(machines) != 1 || machines[0].(map[string]any)["id"] != printer || machines[0].(map[string]any)["name"] != "pilot" {
 			t.Fatalf("unexpected printers %v", machines)
 		}
-		if dash["role"] != "administrator" || dash["paymentOrders"].(map[string]any)[pid] != id {
+		if dash["role"] != "administrator" || dash["paymentOrders"].(map[string]any)[pid] != id ||
+			!reflect.DeepEqual(dash["payments"], []any{pid}) {
 			t.Fatal("missing payment lookup")
 		}
 		if got["state"] != "manual_review" || len(got["jobs"].([]any)) != 0 {
 			t.Fatal("started late payment")
 		}
 		post(reconcile, op, map[string]any{"action": "refund", "reason": "late"}, 202)
-		if inspect()["refunded"] == float64(0) {
-			t.Fatal("no refund")
+		got = inspect()
+		if got["state"] != "cancelled" || got["refunded"] != got["total"].(map[string]any)["grandTotal"] {
+			t.Fatal("expected cancellation and full refund", got)
+		}
+		dash = call("GET", "/operator/dashboard", op, "", "", 200)
+		if len(dash["payments"].([]any)) != 0 || len(dash["paymentOrders"].(map[string]any)) != 0 {
+			t.Fatal("refunded payment still under review", dash["payments"], dash["paymentOrders"])
 		}
 		return
 	case "rollback":
@@ -277,13 +284,74 @@ func runOrder(t *testing.T, scenario string) {
 			post("/operator/orders/"+id+"/delay", op, map[string]any{"shipAt": time.Now().AddDate(1, 0, days), "reason": "test", "contact": "email"}, 200)
 		}
 	}
+	stock := func() int64 {
+		t.Helper()
+		var mg int64
+		if err := s.db.QueryRow(ctx, "SELECT remaining_milligrams FROM spools WHERE id=$1", spool).Scan(&mg); err != nil {
+			t.Fatal(err)
+		}
+		return mg
+	}
+	initial := stock()
+	perPiece := (1000000 - initial) / 6
 	attempts := func(i, good, bad int) {
+		t.Helper()
 		job := jobs[i].(map[string]any)["id"].(string)
 		path := "/operator/jobs/" + job + "/attempts"
 		post(path, op, map[string]any{"state": "running", "parts": []any{}}, 201)
-		post(path, op, map[string]any{"state": "succeeded", "parts": []map[string]any{{"partId": part, "good": good, "defective": bad}}}, 201)
+		state, jobState, reason := "succeeded", "completed", ""
+		if bad > 0 {
+			jobState, reason = "failed", "warping"
+		}
+		if good == 0 {
+			state, reason = "failed", "power loss"
+		}
+		result := map[string]any{"state": state, "parts": []map[string]any{{"partId": part, "good": good, "defective": bad}}}
+		if scenario == "defects" && bad > 0 {
+			result["reason"] = "  "
+			post(path, op, result, 422)
+			result["state"] = "failed"
+			if good == 0 {
+				result["state"] = "succeeded"
+				delete(result, "reason")
+				post(path, op, result, 422)
+			}
+			result["reason"] = reason
+			post(path, op, result, 422)
+			result["state"] = state
+		}
+		result["reason"] = reason
+		post(path, op, result, 201)
+		if scenario != "defects" {
+			return
+		}
+		got := inspect()
+		j := got["jobs"].([]any)[i].(map[string]any)
+		history := j["attempts"].([]any)
+		last := history[len(history)-1].(map[string]any)
+		if j["state"] != jobState || last["state"] != state || last["reason"] != reason ||
+			last["good"] != float64(good) || last["defective"] != float64(bad) || !reflect.DeepEqual(got["total"], paid["total"]) {
+			t.Fatal("unexpected production result", j, got["total"])
+		}
+		if bad > 0 {
+			var saved bool
+			err := s.db.QueryRow(ctx, `SELECT EXISTS (SELECT FROM state_events
+ WHERE entity_kind='job' AND entity_id=$1 AND to_state='failed' AND reason=$2)`, job, reason).Scan(&saved)
+			if err != nil || !saved {
+				t.Fatal("missing job failure reason", reason, err)
+			}
+		}
+	}
+	if scenario == "defects" {
+		attempts(0, 0, 4)
+		if stock() != initial || perPiece <= 0 {
+			t.Fatal("incorrect initial material charge")
+		}
 	}
 	attempts(0, 3, 1)
+	if scenario == "defects" && stock() != initial-4*perPiece {
+		t.Fatal("expected a four-piece reprint")
+	}
 	attempts(1, 2, 0)
 	quality := "/operator/orders/" + id + "/quality"
 	check := map[string]any{"approved": true, "reason": "dimensions and color checked", "dimensionsOK": true, "colorsOK": true, "packed": true}
@@ -310,6 +378,9 @@ func runOrder(t *testing.T, scenario string) {
 		}
 	}
 	attempts(0, 1, 0)
+	if scenario == "defects" && stock() != initial-5*perPiece {
+		t.Fatal("expected only one additional piece")
+	}
 	if scenario == "paint" {
 		var after int64
 		if err = s.db.QueryRow(ctx, "SELECT remaining_milligrams FROM spools WHERE id=$1", ink).Scan(&after); err != nil || before-after != (1000000-before)/6 {
@@ -322,7 +393,11 @@ func runOrder(t *testing.T, scenario string) {
 	if inspect()["shipmentId"] != shipment {
 		t.Fatal("missing shipment")
 	}
-	if len(inspect()["jobs"].([]any)[0].(map[string]any)["attempts"].([]any)) != 2 {
+	wantAttempts := 2
+	if scenario == "defects" {
+		wantAttempts = 3
+	}
+	if len(inspect()["jobs"].([]any)[0].(map[string]any)["attempts"].([]any)) != wantAttempts {
 		t.Fatal("missing reprint")
 	}
 	if shipment != admin("shipments", map[string]string{"orderId": id}) {

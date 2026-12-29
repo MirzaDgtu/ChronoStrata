@@ -355,6 +355,7 @@ export function Action({
   );
 }
 export function Field({
+  onChange,
   name,
   label = name,
   type = "text",
@@ -369,6 +370,7 @@ export function Field({
   type?: string;
   value?: string | number;
   optional?: boolean;
+  onChange?: (value: string) => void;
   min?: number;
   max?: number;
   step?: number;
@@ -380,6 +382,7 @@ export function Field({
         name={name}
         type={type}
         required={!optional}
+        onChange={onChange && ((e) => onChange(e.target.value))}
         defaultValue={value}
         min={min}
         max={max}

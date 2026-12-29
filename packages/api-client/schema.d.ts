@@ -1112,7 +1112,7 @@ export interface paths {
         put?: never;
         /**
          * Record good and defective quantities per part
-         * @description Record good and defective quantities per part.
+         * @description Start with running and an empty parts array. To finish, report the remaining quantity as good plus defective. Use succeeded if any pieces are good, otherwise failed. Any defects require a nonblank reason and leave the job failed for a reprint of only the missing pieces.
          */
         post: operations["recordAttempt"];
         delete?: never;

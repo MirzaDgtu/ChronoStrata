@@ -25,7 +25,7 @@ export function Production({
 }: { job: string; printer?: string } & Task) {
   const j = o.jobs?.find((x) => x.id === job),
     p = j?.parts?.[0];
-  const [failed, set] = useState(false);
+  const [hasDefects, setHasDefects] = useState(false);
   if (!j || !p) return <p>Задание недоступно</p>;
   const left = p.quantity - (p.good || 0),
     active =
@@ -72,7 +72,7 @@ export function Production({
       {active && j.state === "printing" && (
         <small>
           После печати укажите результат для {left} шт. Годные детали и брак
-          должны в сумме дать это количество.
+          должны в сумме дать это количество. При браке укажите причину.
         </small>
       )}
       {active && j.state === "queued" && (
@@ -115,14 +115,14 @@ export function Production({
           submit={(f) => {
             const good = +val(f, "good"),
               defective = +val(f, "defective");
-            if (good + defective !== left || (failed && good))
+            if (good + defective !== left)
               throw Error(
-                "Сумма должна равняться остатку. При полном сбое годных нет.",
+                `Сумма годных и бракованных деталей должна быть ${left}.`,
               );
             return post(
               "/operator/jobs/{id}/attempts",
               {
-                state: failed ? "failed" : "succeeded",
+                state: good === 0 ? "failed" : "succeeded",
                 parts: [{ partId: p.partId, good, defective }],
                 reason: val(f, "reason"),
               },
@@ -134,15 +134,12 @@ export function Production({
           <Field
             name="defective"
             label="Брак"
+            onChange={(value) => setHasDefects(Number(value) > 0)}
             type="number"
             min={0}
             max={left}
           />
-          <label>
-            <input type="checkbox" onChange={(e) => set(e.target.checked)} />
-            Полный сбой
-          </label>
-          <Field name="reason" label="Причина" optional={!failed} />
+          <Field name="reason" label="Причина" optional={!hasDefects} />
         </Action>
       )}
       {!!j.attempts?.length && <h3>Попытки</h3>}
