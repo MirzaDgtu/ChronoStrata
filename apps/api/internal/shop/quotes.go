@@ -67,13 +67,15 @@ type quote struct {
 
 func confirm(r *request) (any, error) {
 	var id, state string
-	err := r.row(`SELECT f.id,v.state FROM model_files f JOIN model_versions v ON v.model_file_id=f.id
+	var previewOnly bool
+	err := r.row(`SELECT f.id,v.state,coalesce(v.metadata->'warnings' ? $3,false)
+ FROM model_files f JOIN model_versions v ON v.model_file_id=f.id
  WHERE v.id=$1 AND f.owner_id=$2 AND NOT EXISTS(SELECT FROM model_versions n WHERE n.model_file_id=f.id AND n.version>v.version)
- FOR UPDATE OF f,v`, r.id, r.user).Scan(&id, &state)
+ FOR UPDATE OF f,v`, r.id, r.user, geometry.PreviewOnly).Scan(&id, &state, &previewOnly)
 	if err != nil {
 		return nil, err
 	}
-	if state != "awaiting_confirmation" && state != "ready" {
+	if previewOnly || (state != "awaiting_confirmation" && state != "ready") {
 		return nil, conflict
 	}
 	return object{"id": id, "versionId": r.id, "state": "ready"}, r.exec("UPDATE model_versions SET state='ready' WHERE id=$1", r.id)
@@ -154,14 +156,15 @@ func createQuote(r *request) (any, error) {
 	}
 	var m geometry.Model
 	var state string
-	err = r.row(`SELECT v.state,jsonb_build_object('parts',v.metadata->'parts')
+	var previewOnly bool
+	err = r.row(`SELECT v.state,jsonb_build_object('parts',v.metadata->'parts'),coalesce(v.metadata->'warnings' ? $3,false)
  FROM model_versions v JOIN model_files f ON f.id=v.model_file_id
  WHERE v.id=$1 AND f.owner_id=$2 AND NOT EXISTS(SELECT FROM model_versions n WHERE n.model_file_id=f.id AND n.version>v.version)
- FOR UPDATE OF f`, in.Model, r.user).Scan(&state, &m)
+ FOR UPDATE OF f`, in.Model, r.user, geometry.PreviewOnly).Scan(&state, &m, &previewOnly)
 	if err != nil {
 		return nil, err
 	}
-	if state != "ready" {
+	if previewOnly || state != "ready" {
 		return nil, conflict
 	}
 	q := quote{Model: in.Model, Input: in, State: "pending_operator", Expires: time.Now().UTC().Add(24 * time.Hour)}

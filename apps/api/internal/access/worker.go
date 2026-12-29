@@ -48,7 +48,12 @@ func openSandbox(ctx context.Context, path string) (sandbox, error) {
 // The module receives only stdin/stdout, no preopened directories, sockets,
 // environment or host process arguments. Each instance owns its linear memory.
 func (box sandbox) inspect(ctx context.Context, data []byte) (geometry.Model, error) {
-	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	timeout := 10 * time.Second
+	// Large 3MF assemblies stream hundreds of MiB through the WASI decoder.
+	if bytes.HasPrefix(data, []byte("PK")) {
+		timeout = time.Minute
+	}
+	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	var output bytes.Buffer
 	cfg := wazero.NewModuleConfig().WithName("").WithStdin(bytes.NewReader(data)).WithStdout(&output)
@@ -135,7 +140,7 @@ func (s *Service) StartWorker(ctx context.Context, logger *slog.Logger) (func(),
 		ticker := time.NewTicker(time.Second)
 		defer ticker.Stop()
 		for ctx.Err() == nil {
-			msg, err := q.Claim(ctx, time.Minute)
+			msg, err := q.Claim(ctx, 90*time.Second)
 			if err != nil {
 				if !errors.Is(err, pgx.ErrNoRows) && ctx.Err() == nil {
 					logger.Warn("queue unavailable")
@@ -147,7 +152,7 @@ func (s *Service) StartWorker(ctx context.Context, logger *slog.Logger) (func(),
 				}
 				continue
 			}
-			work, stop := context.WithTimeout(ctx, 45*time.Second)
+			work, stop := context.WithTimeout(ctx, 75*time.Second)
 			err = s.process(work, box, msg)
 			stop()
 			if err != nil {

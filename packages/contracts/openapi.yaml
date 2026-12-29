@@ -188,7 +188,7 @@ components:
         positionsF32:
           type: string
           contentEncoding: base64
-          description: For detailed single-part binary STL, little-endian float32 XYZ triples in triangle order instead of positions.
+          description: Little-endian float32 XYZ triples in triangle order instead of positions for detailed binary STL or a 3MF preview. A 3mf_preview_only warning prohibits confirmation, print export and quotes.
         views: { type: array, items: { type: string, contentEncoding: base64 } }
         warnings: { type: array, items: { $ref: '#/components/schemas/Text' } }
     BedPlan:
@@ -325,6 +325,7 @@ components:
         colors: { type: array, items: { type: string } }
         parts: { type: array, items: { $ref: '#/components/schemas/GeometryPart' } }
         views: { type: array, items: { type: string, contentEncoding: base64 } }
+        warnings: { type: array, items: { $ref: '#/components/schemas/Text' } }
     LibraryModel:
       type: object
       required: [id, versions]

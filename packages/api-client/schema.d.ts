@@ -1528,7 +1528,7 @@ export interface components {
             faceSlots?: string;
             parts?: components["schemas"]["GeometryPart"][];
             positions?: number[];
-            /** @description For detailed single-part binary STL, little-endian float32 XYZ triples in triangle order instead of positions. */
+            /** @description Little-endian float32 XYZ triples in triangle order instead of positions for detailed binary STL or a 3MF preview. A 3mf_preview_only warning prohibits confirmation, print export and quotes. */
             positionsF32?: string;
             views?: string[];
             warnings?: components["schemas"]["Text"][];
@@ -1638,6 +1638,7 @@ export interface components {
             colors?: string[];
             parts?: components["schemas"]["GeometryPart"][];
             views?: string[];
+            warnings?: components["schemas"]["Text"][];
         };
         LibraryModel: {
             id: components["schemas"]["Id"];
