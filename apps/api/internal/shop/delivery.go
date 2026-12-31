@@ -72,10 +72,14 @@ type choice struct {
 	From     time.Time `json:"deliveryFrom"`
 	To       time.Time `json:"deliveryTo"`
 	Review   bool      `json:"reviewRequired"`
+	Parts    []object  `json:"parts"`
 }
 
 func deliveryOptions(r *request) (any, error) {
-	in, err := parse[struct{ Method, DeliveryAddress, Carrier, PointID string }](r)
+	in, err := parse[struct {
+		Method, DeliveryAddress, Carrier, PointID string
+		Split                                     bool
+	}](r)
 	if err != nil {
 		return nil, err
 	}
@@ -89,7 +93,7 @@ func deliveryOptions(r *request) (any, error) {
 	if err := current(r, q); err != nil {
 		return nil, err
 	}
-	input := &v1.QuoteRequest{OriginId: "derbent-test", ProductionQuoteId: q.ID, Method: in.Method, Destination: in.DeliveryAddress, Carrier: in.Carrier, PointId: in.PointID, ReadyAt: q.Plan.Ship.Unix()}
+	input := &v1.QuoteRequest{Split: in.Split, OriginId: "derbent-test", ProductionQuoteId: q.ID, Method: in.Method, Destination: in.DeliveryAddress, Carrier: in.Carrier, PointId: in.PointID, ReadyAt: q.Plan.Ship.Unix()}
 	var model geometry.Model
 	if err := r.row("select q.version,jsonb_build_object('parts',v.metadata->'parts') from quotes q join model_versions v on v.id=q.model_version_id where q.id=$1", q.ID).Scan(&input.Revision, &model); err != nil {
 		return nil, err
@@ -129,7 +133,11 @@ func deliveryOptions(r *request) (any, error) {
 		if err := r.exec("insert into delivery_choices values($1,$2,$3,$4)", o.OptionId, q.ID, raw, snapshot); err != nil {
 			return nil, err
 		}
-		choices = append(choices, choice{o.OptionId, o.Method, o.Carrier, o.Channel, o.Currency, o.CustomerAmount, time.Unix(o.ValidUntil, 0).UTC(), time.Unix(o.DeliveryFrom, 0).UTC(), time.Unix(o.DeliveryTo, 0).UTC(), o.ReviewRequired})
+		parts := []object{}
+		for _, part := range o.Parts {
+			parts = append(parts, object{"quantities": part.Quantities, "customerAmount": part.CustomerAmount, "deliveryFrom": time.Unix(part.DeliveryFrom, 0).UTC(), "deliveryTo": time.Unix(part.DeliveryTo, 0).UTC()})
+		}
+		choices = append(choices, choice{o.OptionId, o.Method, o.Carrier, o.Channel, o.Currency, o.CustomerAmount, time.Unix(o.ValidUntil, 0).UTC(), time.Unix(o.DeliveryFrom, 0).UTC(), time.Unix(o.DeliveryTo, 0).UTC(), o.ReviewRequired, parts})
 	}
 	return object{"options": choices}, nil
 }

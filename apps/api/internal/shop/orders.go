@@ -48,8 +48,8 @@ func loadOrder(r *request, id string) (order, error) {
  LEFT JOIN shipments s ON s.order_id=o.id AND s.state<>'cancelled'
  WHERE o.id=$1 AND ($2 OR f.owner_id=$3) FOR UPDATE OF o`, id, r.role != "guest", optionalID(r.user)).Scan(&o.Logistics, &o.ID, &o.Quote, &o.State, &o.Total.Currency, &o.Total.Party, &o.Total.Delivery, &o.Total.Grand, &o.Payment, &o.PaymentState, &o.Refunded, &o.Ship, &o.Tracking, &o.Carrier, &o.Shipment, &o.Recipient, &o.Address, &o.Email, &o.History, &o.Jobs)
 	if err == nil && o.Logistics {
-		err = r.row(`select jsonb_agg(jsonb_build_object('shipmentId',shipment_id,'state',state,'revision',revision,'quantities',quantities) order by shipment_id),
- coalesce(min(state),'') from order_shipments where order_id=$1`, id).Scan(&o.Shipments, &o.Fulfillment)
+		err = r.row(`select jsonb_agg(jsonb_build_object('shipmentId',shipment_id,'state',state,'revision',revision,'quantities',quantities,'kind',kind,'claimId',claim_id,'originalShipmentId',original_shipment_id) order by shipment_id),
+ case when bool_and(state='delivered') filter(where kind in ('outbound','replacement') and state<>'cancelled') then 'delivered' when bool_or(state='pending') filter(where kind in ('outbound','replacement') and state<>'cancelled') then 'pending' else coalesce(min(state) filter(where kind in ('outbound','replacement') and state<>'cancelled' and state<>'delivered'),'') end from order_shipments where order_id=$1`, id).Scan(&o.Shipments, &o.Fulfillment)
 	}
 	if r.role == "guest" {
 		o.Jobs = nil

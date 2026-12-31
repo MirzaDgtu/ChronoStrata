@@ -41,6 +41,7 @@ message QuoteRequest {
  string method=7;
  string carrier=8;
  string point_id=9;
+ bool split=10;
 }
 message QuoteResponse { repeated DeliveryOption options=1; }
 message DeliveryOption {
@@ -55,6 +56,13 @@ message DeliveryOption {
  int64 delivery_from=9;
  int64 delivery_to=10;
  bool review_required=11;
+ repeated OptionPart parts=12;
+}
+message OptionPart {
+ map<string,int32> quantities=1;
+ int64 customer_amount=2;
+ int64 delivery_from=3;
+ int64 delivery_to=4;
 }
 message ValidateOptionRequest {
  string option_id=1;

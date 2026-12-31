@@ -10,8 +10,10 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/metadata"
+	"google.golang.org/grpc/status"
 	"log/slog"
 	"os"
 	"time"
@@ -41,7 +43,14 @@ func Poll(ctx context.Context, db *pgxpool.Pool) {
 				continue
 			}
 			c, cancel := context.WithTimeout(ctx, 3*time.Second)
-			err := pollOne(metadata.AppendToOutgoingContext(c, "authorization", "Bearer "+secret), db, provider, contacts)
+			c = metadata.AppendToOutgoingContext(c, "authorization", "Bearer "+secret)
+			_, probeErr := contacts.GetDispatchDetails(c, &v1.DetailsRequest{ShipmentId: "00000000-0000-0000-0000-000000000000"})
+			if status.Code(probeErr) == codes.NotFound {
+				if _, err := db.Exec(c, "insert into channel_health values('sandbox',now()) on conflict(channel) do update set checked_at=now()"); err != nil {
+					slog.Warn("channel heartbeat failed")
+				}
+			}
+			err := pollOne(c, db, provider, contacts)
 			cancel()
 			if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 				slog.Warn("sandbox dispatch pending")
@@ -52,14 +61,17 @@ func Poll(ctx context.Context, db *pgxpool.Pool) {
 func pollOne(ctx context.Context, db *pgxpool.Pool, p providers.Automatic, contacts v1.DispatchContactsClient) error {
 	var id, state string
 	err := db.QueryRow(ctx, `select s.id,coalesce(a.state,'') from shipments s left join dispatch_attempts a on s.id=a.shipment_id
- where s.state='dispatch_pending' and (a.shipment_id is null or (a.next_check<=now() and a.state in ('accepted','reconciliation_required','delivered')))
- order by a.next_check nulls first limit 1`).Scan(&id, &state)
+ where s.state='dispatch_pending' and ((a.shipment_id is null and s.next_contact<=now()) or (a.next_check<=now() and a.state in ('accepted','reconciliation_required','delivered')))
+ order by coalesce(a.next_check,s.next_contact),s.id limit 1`).Scan(&id, &state)
 	if err != nil {
 		return err
 	}
 	if state == "" || state == "reconciliation_required" {
 		req := providers.Dispatch{ShipmentID: id, Reference: id}
 		if state == "" {
+			if _, err := db.Exec(ctx, "update shipments set next_contact=now()+interval '15 seconds' where id=$1", id); err != nil {
+				return err
+			}
 			d, err := contacts.GetDispatchDetails(ctx, &v1.DetailsRequest{ShipmentId: id})
 			if err != nil {
 				return err

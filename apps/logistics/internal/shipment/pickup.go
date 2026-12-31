@@ -16,13 +16,20 @@ import (
 var conflict = status.Error(codes.FailedPrecondition, "invalid shipment state")
 
 func Apply(ctx context.Context, tx pgx.Tx, e *v1.Event) error {
+	if c := e.GetClaimRequested(); c != nil {
+		return claim(ctx, tx, e, c)
+	}
 	p := e.GetFulfillmentRequested()
 	if p == nil || p.PlanId != e.AggregateId || len(p.Allocations) == 0 {
 		return conflict
 	}
-	var data []byte
-	if err := tx.QueryRow(ctx, "select input from delivery_options where id=$1", p.OptionId).Scan(&data); err != nil {
+	var data, snapshot []byte
+	if err := tx.QueryRow(ctx, "select input,snapshot from delivery_options where id=$1", p.OptionId).Scan(&data, &snapshot); err != nil {
 		return err
+	}
+	var option v1.DeliveryOption
+	if proto.Unmarshal(snapshot, &option) != nil || !matches(&option, p) {
+		return conflict
 	}
 	var input v1.QuoteRequest
 	if err := proto.Unmarshal(data, &input); err != nil {
@@ -67,6 +74,9 @@ func Apply(ctx context.Context, tx pgx.Tx, e *v1.Event) error {
 	}
 	return nil
 }
+func canHandOver(state string, manual bool) bool {
+	return state == "ready_for_pickup" || state == "ready_for_courier" || state == "dispatch_pending" && manual
+}
 func Confirm(ctx context.Context, db *pgxpool.Pool, in *v1.HandoverRequest) (*v1.Shipment, error) {
 	if in.GetActorId() == "" || in.RequestId == "" || in.ShipmentId == "" || in.Revision < 1 {
 		return nil, status.Error(codes.InvalidArgument, "missing confirmation details")
@@ -84,7 +94,13 @@ func Confirm(ctx context.Context, db *pgxpool.Pool, in *v1.HandoverRequest) (*v1
 		if actor == in.ActorId && key == in.RequestId && out.Revision-1 == in.Revision {
 			return nil
 		}
-		if (out.State != "ready_for_pickup" && out.State != "ready_for_courier") || out.Revision != in.Revision {
+		var manual bool
+		if out.State == "dispatch_pending" {
+			if err := tx.QueryRow(ctx, "select exists(select from manual_dispatch where shipment_id=$1)", in.ShipmentId).Scan(&manual); err != nil {
+				return err
+			}
+		}
+		if !canHandOver(out.State, manual) || out.Revision != in.Revision {
 			return conflict
 		}
 		out.State = "delivered"

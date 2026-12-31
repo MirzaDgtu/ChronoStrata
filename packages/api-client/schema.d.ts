@@ -657,6 +657,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/operator/shipments/{id}/claims": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Authorize a partial workshop return or collection of a reprint
+         * @description Authorize a partial workshop return or collection of a reprint. Conflicts require refreshing the current version.
+         */
+        post: operations["requestClaimShipment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/operator/shipments/{id}/handover": {
         parameters: {
             query?: never;
@@ -1771,6 +1791,14 @@ export interface components {
             deliveryFrom: components["schemas"]["Time"];
             deliveryTo: components["schemas"]["Time"];
             reviewRequired: boolean;
+            parts?: {
+                quantities?: {
+                    [key: string]: number;
+                };
+                customerAmount?: components["schemas"]["Money"];
+                deliveryFrom?: components["schemas"]["Time"];
+                deliveryTo?: components["schemas"]["Time"];
+            }[];
         };
         Offer: {
             modelId?: components["schemas"]["Id"];
@@ -1819,9 +1847,13 @@ export interface components {
             deliveryAddress?: components["schemas"]["Text"];
         } | unknown | unknown;
         OrderShipment: {
+            /** @enum {string} */
+            kind?: "outbound" | "return" | "reprint" | "replacement";
+            claimId?: string | null;
+            originalShipmentId?: string | null;
             shipmentId: components["schemas"]["Id"];
             /** @enum {string} */
-            state: "pending" | "ready_for_pickup" | "ready_for_courier" | "dispatch_pending" | "delivered";
+            state: "pending" | "ready_for_pickup" | "ready_for_courier" | "dispatch_pending" | "cancelled" | "delivered";
             revision: number;
             quantities: {
                 [key: string]: number;
@@ -3287,6 +3319,7 @@ export interface operations {
                 "application/json": {
                     /** @enum {string} */
                     method: "pickup" | "courier" | "sandbox";
+                    split?: boolean;
                     deliveryAddress?: string;
                 };
             };
@@ -3340,6 +3373,54 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Offer"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
+        };
+    };
+    requestClaimShipment: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    claimId: components["schemas"]["Id"];
+                    /** @enum {string} */
+                    kind: "return" | "reprint" | "replacement";
+                    quantities: {
+                        [key: string]: number;
+                    };
+                    reason: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id?: string;
+                        state?: string;
+                    };
                 };
             };
             400: components["responses"]["Problem"];

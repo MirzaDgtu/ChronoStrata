@@ -27,6 +27,15 @@ func (s *Service) rate(ctx context.Context, in *v1.QuoteRequest, now time.Time) 
 	if (in.Method != "courier" && in.Method != "sandbox") || os.Getenv("LOGISTICS_SANDBOX") != "1" || in.Carrier != "" || in.PointId != "" || in.ReadyAt < 1 || in.Revision < 1 || in.ProductionQuoteId == "" {
 		return nil, nil, invalid
 	}
+	if in.Method == "sandbox" {
+		var ready bool
+		if err := s.DB.QueryRow(ctx, "select exists(select from channel_health where channel='sandbox' and checked_at>now()-interval '10 seconds')").Scan(&ready); err != nil {
+			return nil, nil, unavailable
+		}
+		if !ready {
+			return nil, nil, stale
+		}
+	}
 	var cfg profile
 	var version string
 	err := s.DB.QueryRow(ctx, "select version,config from rate_profiles where origin_id=$1 and method=$2 and enabled", in.OriginId, in.Method).Scan(&version, &cfg)

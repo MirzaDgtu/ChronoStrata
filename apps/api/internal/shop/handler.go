@@ -54,6 +54,7 @@ func Routes() []Route {
 		{"/checkout", "guest", 201, checkout},
 		{"/orders/{id}", "guest", 200, readOrder},
 		{"/orders", "guest", 200, listOrders},
+		{"/operator/shipments/{id}/claims", "staff", 202, claimShipment},
 		{"/operator/shipments/{id}/handover", "staff", 202, handover},
 		{"/operator/shipments/{id}/delivered", "staff", 200, delivered},
 		{"/operator/orders/{id}", "staff", 200, readOrder},

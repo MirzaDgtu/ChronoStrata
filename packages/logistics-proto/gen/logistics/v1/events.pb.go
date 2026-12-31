@@ -34,6 +34,7 @@ type Event struct {
 	//	*Event_FulfillmentRequested
 	//	*Event_ShipmentReady
 	//	*Event_ShipmentDelivered
+	//	*Event_ClaimRequested
 	Payload       isEvent_Payload `protobuf_oneof:"payload"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -145,6 +146,15 @@ func (x *Event) GetShipmentDelivered() *ShipmentStatus {
 	return nil
 }
 
+func (x *Event) GetClaimRequested() *ClaimRequested {
+	if x != nil {
+		if x, ok := x.Payload.(*Event_ClaimRequested); ok {
+			return x.ClaimRequested
+		}
+	}
+	return nil
+}
+
 type isEvent_Payload interface {
 	isEvent_Payload()
 }
@@ -161,11 +171,17 @@ type Event_ShipmentDelivered struct {
 	ShipmentDelivered *ShipmentStatus `protobuf:"bytes,9,opt,name=shipment_delivered,json=shipmentDelivered,proto3,oneof"`
 }
 
+type Event_ClaimRequested struct {
+	ClaimRequested *ClaimRequested `protobuf:"bytes,10,opt,name=claim_requested,json=claimRequested,proto3,oneof"`
+}
+
 func (*Event_FulfillmentRequested) isEvent_Payload() {}
 
 func (*Event_ShipmentReady) isEvent_Payload() {}
 
 func (*Event_ShipmentDelivered) isEvent_Payload() {}
+
+func (*Event_ClaimRequested) isEvent_Payload() {}
 
 type FulfillmentRequested struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -227,6 +243,90 @@ func (x *FulfillmentRequested) GetAllocations() []*Allocation {
 	return nil
 }
 
+type ClaimRequested struct {
+	state              protoimpl.MessageState `protogen:"open.v1"`
+	PlanId             string                 `protobuf:"bytes,1,opt,name=plan_id,json=planId,proto3" json:"plan_id,omitempty"`
+	OriginalShipmentId string                 `protobuf:"bytes,2,opt,name=original_shipment_id,json=originalShipmentId,proto3" json:"original_shipment_id,omitempty"`
+	ClaimId            string                 `protobuf:"bytes,3,opt,name=claim_id,json=claimId,proto3" json:"claim_id,omitempty"`
+	ShipmentId         string                 `protobuf:"bytes,4,opt,name=shipment_id,json=shipmentId,proto3" json:"shipment_id,omitempty"`
+	Kind               string                 `protobuf:"bytes,5,opt,name=kind,proto3" json:"kind,omitempty"`
+	Quantities         map[string]int32       `protobuf:"bytes,6,rep,name=quantities,proto3" json:"quantities,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"varint,2,opt,name=value"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
+}
+
+func (x *ClaimRequested) Reset() {
+	*x = ClaimRequested{}
+	mi := &file_logistics_v1_events_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ClaimRequested) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ClaimRequested) ProtoMessage() {}
+
+func (x *ClaimRequested) ProtoReflect() protoreflect.Message {
+	mi := &file_logistics_v1_events_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ClaimRequested.ProtoReflect.Descriptor instead.
+func (*ClaimRequested) Descriptor() ([]byte, []int) {
+	return file_logistics_v1_events_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *ClaimRequested) GetPlanId() string {
+	if x != nil {
+		return x.PlanId
+	}
+	return ""
+}
+
+func (x *ClaimRequested) GetOriginalShipmentId() string {
+	if x != nil {
+		return x.OriginalShipmentId
+	}
+	return ""
+}
+
+func (x *ClaimRequested) GetClaimId() string {
+	if x != nil {
+		return x.ClaimId
+	}
+	return ""
+}
+
+func (x *ClaimRequested) GetShipmentId() string {
+	if x != nil {
+		return x.ShipmentId
+	}
+	return ""
+}
+
+func (x *ClaimRequested) GetKind() string {
+	if x != nil {
+		return x.Kind
+	}
+	return ""
+}
+
+func (x *ClaimRequested) GetQuantities() map[string]int32 {
+	if x != nil {
+		return x.Quantities
+	}
+	return nil
+}
+
 type Allocation struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	ShipmentId    string                 `protobuf:"bytes,1,opt,name=shipment_id,json=shipmentId,proto3" json:"shipment_id,omitempty"`
@@ -237,7 +337,7 @@ type Allocation struct {
 
 func (x *Allocation) Reset() {
 	*x = Allocation{}
-	mi := &file_logistics_v1_events_proto_msgTypes[2]
+	mi := &file_logistics_v1_events_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -249,7 +349,7 @@ func (x *Allocation) String() string {
 func (*Allocation) ProtoMessage() {}
 
 func (x *Allocation) ProtoReflect() protoreflect.Message {
-	mi := &file_logistics_v1_events_proto_msgTypes[2]
+	mi := &file_logistics_v1_events_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -262,7 +362,7 @@ func (x *Allocation) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Allocation.ProtoReflect.Descriptor instead.
 func (*Allocation) Descriptor() ([]byte, []int) {
-	return file_logistics_v1_events_proto_rawDescGZIP(), []int{2}
+	return file_logistics_v1_events_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *Allocation) GetShipmentId() string {
@@ -290,7 +390,7 @@ type ShipmentStatus struct {
 
 func (x *ShipmentStatus) Reset() {
 	*x = ShipmentStatus{}
-	mi := &file_logistics_v1_events_proto_msgTypes[3]
+	mi := &file_logistics_v1_events_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -302,7 +402,7 @@ func (x *ShipmentStatus) String() string {
 func (*ShipmentStatus) ProtoMessage() {}
 
 func (x *ShipmentStatus) ProtoReflect() protoreflect.Message {
-	mi := &file_logistics_v1_events_proto_msgTypes[3]
+	mi := &file_logistics_v1_events_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -315,7 +415,7 @@ func (x *ShipmentStatus) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ShipmentStatus.ProtoReflect.Descriptor instead.
 func (*ShipmentStatus) Descriptor() ([]byte, []int) {
-	return file_logistics_v1_events_proto_rawDescGZIP(), []int{3}
+	return file_logistics_v1_events_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *ShipmentStatus) GetShipmentId() string {
@@ -343,7 +443,7 @@ var File_logistics_v1_events_proto protoreflect.FileDescriptor
 
 const file_logistics_v1_events_proto_rawDesc = "" +
 	"\n" +
-	"\x19logistics/v1/events.proto\x12\flogistics.v1\"\xc0\x03\n" +
+	"\x19logistics/v1/events.proto\x12\flogistics.v1\"\x89\x04\n" +
 	"\x05Event\x12\x19\n" +
 	"\bevent_id\x18\x01 \x01(\tR\aeventId\x12%\n" +
 	"\x0eschema_version\x18\x02 \x01(\x05R\rschemaVersion\x12\x19\n" +
@@ -354,12 +454,27 @@ const file_logistics_v1_events_proto_rawDesc = "" +
 	"occurredAt\x12Y\n" +
 	"\x15fulfillment_requested\x18\a \x01(\v2\".logistics.v1.FulfillmentRequestedH\x00R\x14fulfillmentRequested\x12E\n" +
 	"\x0eshipment_ready\x18\b \x01(\v2\x1c.logistics.v1.ShipmentStatusH\x00R\rshipmentReady\x12M\n" +
-	"\x12shipment_delivered\x18\t \x01(\v2\x1c.logistics.v1.ShipmentStatusH\x00R\x11shipmentDeliveredB\t\n" +
+	"\x12shipment_delivered\x18\t \x01(\v2\x1c.logistics.v1.ShipmentStatusH\x00R\x11shipmentDelivered\x12G\n" +
+	"\x0fclaim_requested\x18\n" +
+	" \x01(\v2\x1c.logistics.v1.ClaimRequestedH\x00R\x0eclaimRequestedB\t\n" +
 	"\apayload\"\x88\x01\n" +
 	"\x14FulfillmentRequested\x12\x17\n" +
 	"\aplan_id\x18\x01 \x01(\tR\x06planId\x12\x1b\n" +
 	"\toption_id\x18\x02 \x01(\tR\boptionId\x12:\n" +
-	"\vallocations\x18\x03 \x03(\v2\x18.logistics.v1.AllocationR\vallocations\"\xb6\x01\n" +
+	"\vallocations\x18\x03 \x03(\v2\x18.logistics.v1.AllocationR\vallocations\"\xb8\x02\n" +
+	"\x0eClaimRequested\x12\x17\n" +
+	"\aplan_id\x18\x01 \x01(\tR\x06planId\x120\n" +
+	"\x14original_shipment_id\x18\x02 \x01(\tR\x12originalShipmentId\x12\x19\n" +
+	"\bclaim_id\x18\x03 \x01(\tR\aclaimId\x12\x1f\n" +
+	"\vshipment_id\x18\x04 \x01(\tR\n" +
+	"shipmentId\x12\x12\n" +
+	"\x04kind\x18\x05 \x01(\tR\x04kind\x12L\n" +
+	"\n" +
+	"quantities\x18\x06 \x03(\v2,.logistics.v1.ClaimRequested.QuantitiesEntryR\n" +
+	"quantities\x1a=\n" +
+	"\x0fQuantitiesEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\x05R\x05value:\x028\x01\"\xb6\x01\n" +
 	"\n" +
 	"Allocation\x12\x1f\n" +
 	"\vshipment_id\x18\x01 \x01(\tR\n" +
@@ -388,25 +503,29 @@ func file_logistics_v1_events_proto_rawDescGZIP() []byte {
 	return file_logistics_v1_events_proto_rawDescData
 }
 
-var file_logistics_v1_events_proto_msgTypes = make([]protoimpl.MessageInfo, 5)
+var file_logistics_v1_events_proto_msgTypes = make([]protoimpl.MessageInfo, 7)
 var file_logistics_v1_events_proto_goTypes = []any{
 	(*Event)(nil),                // 0: logistics.v1.Event
 	(*FulfillmentRequested)(nil), // 1: logistics.v1.FulfillmentRequested
-	(*Allocation)(nil),           // 2: logistics.v1.Allocation
-	(*ShipmentStatus)(nil),       // 3: logistics.v1.ShipmentStatus
-	nil,                          // 4: logistics.v1.Allocation.QuantitiesEntry
+	(*ClaimRequested)(nil),       // 2: logistics.v1.ClaimRequested
+	(*Allocation)(nil),           // 3: logistics.v1.Allocation
+	(*ShipmentStatus)(nil),       // 4: logistics.v1.ShipmentStatus
+	nil,                          // 5: logistics.v1.ClaimRequested.QuantitiesEntry
+	nil,                          // 6: logistics.v1.Allocation.QuantitiesEntry
 }
 var file_logistics_v1_events_proto_depIdxs = []int32{
 	1, // 0: logistics.v1.Event.fulfillment_requested:type_name -> logistics.v1.FulfillmentRequested
-	3, // 1: logistics.v1.Event.shipment_ready:type_name -> logistics.v1.ShipmentStatus
-	3, // 2: logistics.v1.Event.shipment_delivered:type_name -> logistics.v1.ShipmentStatus
-	2, // 3: logistics.v1.FulfillmentRequested.allocations:type_name -> logistics.v1.Allocation
-	4, // 4: logistics.v1.Allocation.quantities:type_name -> logistics.v1.Allocation.QuantitiesEntry
-	5, // [5:5] is the sub-list for method output_type
-	5, // [5:5] is the sub-list for method input_type
-	5, // [5:5] is the sub-list for extension type_name
-	5, // [5:5] is the sub-list for extension extendee
-	0, // [0:5] is the sub-list for field type_name
+	4, // 1: logistics.v1.Event.shipment_ready:type_name -> logistics.v1.ShipmentStatus
+	4, // 2: logistics.v1.Event.shipment_delivered:type_name -> logistics.v1.ShipmentStatus
+	2, // 3: logistics.v1.Event.claim_requested:type_name -> logistics.v1.ClaimRequested
+	3, // 4: logistics.v1.FulfillmentRequested.allocations:type_name -> logistics.v1.Allocation
+	5, // 5: logistics.v1.ClaimRequested.quantities:type_name -> logistics.v1.ClaimRequested.QuantitiesEntry
+	6, // 6: logistics.v1.Allocation.quantities:type_name -> logistics.v1.Allocation.QuantitiesEntry
+	7, // [7:7] is the sub-list for method output_type
+	7, // [7:7] is the sub-list for method input_type
+	7, // [7:7] is the sub-list for extension type_name
+	7, // [7:7] is the sub-list for extension extendee
+	0, // [0:7] is the sub-list for field type_name
 }
 
 func init() { file_logistics_v1_events_proto_init() }
@@ -418,6 +537,7 @@ func file_logistics_v1_events_proto_init() {
 		(*Event_FulfillmentRequested)(nil),
 		(*Event_ShipmentReady)(nil),
 		(*Event_ShipmentDelivered)(nil),
+		(*Event_ClaimRequested)(nil),
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
@@ -425,7 +545,7 @@ func file_logistics_v1_events_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_logistics_v1_events_proto_rawDesc), len(file_logistics_v1_events_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   5,
+			NumMessages:   7,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

@@ -2,8 +2,10 @@ package access
 
 import (
 	"context"
+	"fmt"
 	"github.com/MirzaDgtu/ChronoStrata/internal/logisticsbus"
 	"github.com/MirzaDgtu/ChronoStrata/internal/shop"
+	"github.com/google/uuid"
 	"os"
 	"testing"
 	"time"
@@ -15,6 +17,47 @@ func deliveryOrder(t *testing.T, scenario string) {
 	}
 	t.Setenv("DELIVERY_MODE", "logistics_v1")
 	runOrder(t, scenario)
+}
+func TestSplitReplacement(t *testing.T) { deliveryOrder(t, "delivery-split") }
+func splitHandover(t *testing.T, s *Service, call requestFunc, guest, op, id, part string) {
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan struct{})
+	go func() { defer close(done); logisticsbus.Run(ctx, s.db, shop.ApplyShipment) }()
+	defer func() { cancel(); <-done }()
+	read := func() map[string]any { return call("GET", "/orders/"+id, guest, "", "", 200) }
+	wait := func(state string, quantity float64) string {
+		until := time.Now().Add(30 * time.Second)
+		for time.Now().Before(until) {
+			for _, v := range read()["shipments"].([]any) {
+				sh := v.(map[string]any)
+				if sh["state"] == state && sh["quantities"].(map[string]any)[part] == quantity {
+					return sh["shipmentId"].(string)
+				}
+			}
+			time.Sleep(300 * time.Millisecond)
+		}
+		t.Fatal("missing", state, quantity)
+		return ""
+	}
+	confirm := func(sh string) {
+		call("POST", "/operator/shipments/"+sh+"/handover", op, uuid.NewString(), `{"revision":1}`, 202)
+	}
+	confirm(wait("ready_for_pickup", 2))
+	wait("delivered", 2)
+	if read()["state"] == "completed" {
+		t.Fatal("partial delivery")
+	}
+	old := wait("ready_for_pickup", 1)
+	call("POST", "/operator/shipments/"+old+"/claims", op, uuid.NewString(), fmt.Sprintf(`{"kind":"replacement","claimId":"%s","quantities":{"%s":1},"reason":"test"}`, uuid.NewString(), part), 202)
+	wait("cancelled", 1)
+	if read()["state"] == "completed" {
+		t.Fatal("cancelled remainder")
+	}
+	confirm(wait("ready_for_pickup", 1))
+	wait("delivered", 1)
+	if read()["state"] != "completed" {
+		t.Fatal("missing completion")
+	}
 }
 func TestPickupHandover(t *testing.T) { deliveryOrder(t, "delivery-handover") }
 func pickupHandover(t *testing.T, s *Service, call requestFunc, guest, op, id string) {

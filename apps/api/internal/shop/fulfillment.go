@@ -7,6 +7,7 @@ import (
 	v1 "github.com/MirzaDgtu/ChronoStrata/packages/logistics-proto/gen/logistics/v1"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"google.golang.org/protobuf/proto"
 )
 
 func requestFulfillment(r *request, o order) error {
@@ -25,13 +26,27 @@ func requestFulfillment(r *request, o order) error {
 		quantities[p.ID] = int32(p.Quantity)
 	}
 	id := uuid.NewString()
-	a := &v1.Allocation{ShipmentId: uuid.NewString(), Quantities: quantities}
-	p := &v1.FulfillmentRequested{PlanId: id, OptionId: q.OptionID, Allocations: []*v1.Allocation{a}}
+	var snapshot []byte
+	if err := r.row("select delivery_snapshot from orders where id=$1", o.ID).Scan(&snapshot); err != nil {
+		return err
+	}
+	var option v1.DeliveryOption
+	if proto.Unmarshal(snapshot, &option) != nil {
+		return conflict
+	}
+	if len(option.Parts) == 0 {
+		option.Parts = []*v1.OptionPart{{Quantities: quantities}}
+	}
+	p := &v1.FulfillmentRequested{PlanId: id, OptionId: q.OptionID}
 	if err := r.exec("insert into fulfillment_plans(id,order_id,expected) values($1,$2,$3)", id, o.ID, quantities); err != nil {
 		return err
 	}
-	if err := r.exec("insert into order_shipments(order_id,shipment_id,plan_id,quantities) values($1,$2,$3,$4)", o.ID, a.ShipmentId, id, quantities); err != nil {
-		return err
+	for _, part := range option.Parts {
+		a := &v1.Allocation{ShipmentId: uuid.NewString(), Quantities: part.Quantities}
+		p.Allocations = append(p.Allocations, a)
+		if err := r.exec("insert into order_shipments(order_id,shipment_id,plan_id,quantities) values($1,$2,$3,$4)", o.ID, a.ShipmentId, id, a.Quantities); err != nil {
+			return err
+		}
 	}
 	return logisticsbus.Enqueue(r.ctx, r.tx, &v1.Event{OrderId: o.ID, AggregateId: id, Revision: 1, Payload: &v1.Event_FulfillmentRequested{FulfillmentRequested: p}})
 }
@@ -62,7 +77,7 @@ func handover(r *request) (any, error) {
 		return nil, err
 	}
 	if !r.delivery.confirmed {
-		ready := (state == "ready_for_pickup" || state == "ready_for_courier") && revision == in.Revision
+		ready := (state == "ready_for_pickup" || state == "ready_for_courier" || state == "dispatch_pending") && revision == in.Revision
 		replay := state == "delivered" && revision-1 == in.Revision
 		if !ready && !replay {
 			return nil, conflict

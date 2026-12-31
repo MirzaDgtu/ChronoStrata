@@ -6,6 +6,7 @@ const env = { ...process.env, LOGISTICS_DB_PASSWORD: randomBytes(16).toString('h
 env.LOGISTICS_TOKEN = randomBytes(32).toString('hex')
 env.DELIVERY_MODE = 'legacy'
 env.LOGISTICS_SANDBOX = '1'
+env.LOGISTICS_SPLIT = '1'
 const project = 'cs-log-' + randomBytes(4).toString('hex')
 for (const key of ['POSTGRES_PORT', 'LOGISTICS_DB_PORT', 'LOGISTICS_PORT', 'KAFKA_PORT']) {
   const server = createServer()
@@ -32,9 +33,9 @@ try {
   run('go', '-C', 'apps/logistics', 'test', '-v', '-count=1', './...')
   compose('restart', 'kafka')
   compose('up', '-d', '--wait', 'kafka')
-  run('go', '-C', 'apps/api', 'test', '-v', '-count=1', './internal/logisticsbus')
+  run('go', '-C', 'apps/api', 'test', '-v', '-count=1', './internal/logisticsbus','./internal/logistics')
   compose('up','-d','--wait','logistics-worker')
-  run('go','-C','apps/api','test','-v','-count=1','./internal/access','-run','TestPickupHandover|TestOrderLifecycle|TestDeliverySelection|TestLatePaymentAfterExpiry')
+  run('go','-C','apps/api','test','-v','-count=1','./internal/access','-run','TestSplitReplacement|TestPickupHandover|TestOrderLifecycle|TestDeliverySelection|TestLatePaymentAfterExpiry')
 } finally {
   compose('stop')
 }

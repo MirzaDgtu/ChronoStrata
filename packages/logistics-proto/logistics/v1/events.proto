@@ -12,12 +12,21 @@ message Event {
   FulfillmentRequested fulfillment_requested=7;
   ShipmentStatus shipment_ready=8;
   ShipmentStatus shipment_delivered=9;
+  ClaimRequested claim_requested=10;
  }
 }
 message FulfillmentRequested {
  string plan_id=1;
  string option_id=2;
  repeated Allocation allocations=3;
+}
+message ClaimRequested {
+ string plan_id=1;
+ string original_shipment_id=2;
+ string claim_id=3;
+ string shipment_id=4;
+ string kind=5;
+ map<string,int32> quantities=6;
 }
 message Allocation {
  string shipment_id=1;

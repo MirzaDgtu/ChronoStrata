@@ -84,6 +84,9 @@ func runOrder(t *testing.T, scenario string) {
 	call("POST", confirm, other, "x", "", 404)
 	call("POST", confirm, guest, "x", "", 200)
 	parts := []map[string]any{{"partId": part, "quantity": 6, "spoolId": spool}}
+	if scenario == "delivery-split" {
+		parts[0]["quantity"] = 3
+	}
 	var ink string
 	if scenario == "paint" {
 		ink = admin("spools", map[string]any{"material": "PLA", "color": "blue", "milligrams": 1000000})
@@ -124,6 +127,9 @@ func runOrder(t *testing.T, scenario string) {
 		post("/quote-versions/"+q+"/accept", guest, map[string]any{}, 409)
 		route := "/quotes/" + q
 		params := map[string]any{"method": "pickup"}
+		if scenario == "delivery-split" {
+			params["split"] = true
+		}
 		if scenario == "delivery-courier" {
 			params = map[string]any{"method": "courier", "deliveryAddress": "test/1"}
 		}
@@ -418,6 +424,17 @@ func runOrder(t *testing.T, scenario string) {
 	call("POST", pay, guest, "paid2", "", 200)
 	paid := inspect()
 	jobs := paid["jobs"].([]any)
+	if scenario == "delivery-split" {
+		for _, v := range jobs {
+			job := v.(map[string]any)
+			path := "/operator/jobs/" + job["id"].(string) + "/attempts"
+			post(path, op, map[string]any{"state": "running", "parts": []any{}}, 201)
+			post(path, op, map[string]any{"state": "succeeded", "parts": []any{map[string]any{"partId": part, "good": 3, "defective": 0}}}, 201)
+		}
+		post("/operator/orders/"+id+"/quality", op, map[string]any{"approved": true, "packed": true, "dimensionsOK": true, "colorsOK": true, "reason": "ok"}, 200)
+		splitHandover(t, s, call, guest, op, id, part)
+		return
+	}
 	if paid["state"] != "queued" || len(jobs) != 2 {
 		t.Fatalf("expected two beds: %v", paid)
 	}

@@ -433,6 +433,15 @@ components:
         deliveryFrom: { $ref: '#/components/schemas/Time' }
         deliveryTo: { $ref: '#/components/schemas/Time' }
         reviewRequired: { type: boolean }
+        parts:
+          type: array
+          items:
+            type: object
+            properties:
+              quantities: { type: object, additionalProperties: { type: integer } }
+              customerAmount: { $ref: '#/components/schemas/Money' }
+              deliveryFrom: { $ref: '#/components/schemas/Time' }
+              deliveryTo: { $ref: '#/components/schemas/Time' }
     Offer:
       type: object
       required: [id, state, modelVersionId, total, expiresAt, estimatedPartyPrice, request, plan, tariffProfileId]
@@ -490,8 +499,11 @@ components:
       type: object
       required: [shipmentId, state, revision, quantities]
       properties:
+        kind: { type: string, enum: [outbound, return, reprint, replacement] }
+        claimId: { type: [string, 'null'] }
+        originalShipmentId: { type: [string, 'null'] }
         shipmentId: { $ref: '#/components/schemas/Id' }
-        state: { type: string, enum: [pending, ready_for_pickup, ready_for_courier, dispatch_pending, delivered] }
+        state: { type: string, enum: [pending, ready_for_pickup, ready_for_courier, dispatch_pending, cancelled, delivered] }
         revision: { type: integer }
         quantities: { type: object, additionalProperties: { type: integer } }
     Order:
@@ -1630,7 +1642,7 @@ paths:
         required: true
         content:
           application/json:
-            schema: { type: object, required: [method], properties: { method: { type: string, enum: [pickup, courier, sandbox] }, deliveryAddress: { type: string } } }
+            schema: { type: object, required: [method], properties: { method: { type: string, enum: [pickup, courier, sandbox] }, split: { type: boolean }, deliveryAddress: { type: string } } }
       responses:
         '200':
           description: Success
@@ -1666,6 +1678,35 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Offer' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
+        '500': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Problem' }
+  /operator/shipments/{id}/claims:
+    post:
+      operationId: requestClaimShipment
+      summary: Authorize a partial workshop return or collection of a reprint
+      description: Authorize a partial workshop return or collection of a reprint. Conflicts require refreshing the current version.
+      security: [{ Staff: [] }]
+      parameters:
+        - $ref: '#/components/parameters/Id'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [claimId, kind, quantities, reason], properties: { claimId: { $ref: '#/components/schemas/Id' }, kind: { type: string, enum: [return, reprint, replacement] }, quantities: { type: object, additionalProperties: { type: integer, minimum: 1 } }, reason: { type: string } } }
+      responses:
+        '202':
+          description: Success
+          content:
+            application/json:
+              schema: { type: object, properties: { id: { type: string }, state: { type: string } } }
         '400': { $ref: '#/components/responses/Problem' }
         '401': { $ref: '#/components/responses/Problem' }
         '403': { $ref: '#/components/responses/Problem' }

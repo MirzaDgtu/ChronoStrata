@@ -61,7 +61,7 @@ func valid(o *v1.DeliveryOption, now time.Time) bool {
 	return now.Unix() < o.ValidUntil && !o.ReviewRequired && o.TariffVersion == pickupTariff && o.CustomerAmount == 0
 }
 func (s *Service) Quote(ctx context.Context, in *v1.QuoteRequest) (*v1.QuoteResponse, error) {
-	o, packing, err := s.rate(ctx, in, time.Now())
+	o, packing, err := s.calculate(ctx, in, time.Now())
 	if err != nil {
 		return nil, err
 	}
@@ -101,8 +101,8 @@ func (s *Service) ValidateOption(ctx context.Context, in *v1.ValidateOptionReque
 	if !proto.Equal(in.Input, &original) || now.Unix() >= o.ValidUntil || o.ReviewRequired {
 		return nil, stale
 	}
-	if o.Method != "pickup" {
-		fresh, _, err := s.rate(ctx, &original, now)
+	if o.Method != "pickup" || original.Split {
+		fresh, _, err := s.calculate(ctx, &original, now)
 		if err != nil {
 			return nil, err
 		}

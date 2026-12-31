@@ -340,6 +340,7 @@ type QuoteRequest struct {
 	Method            string                 `protobuf:"bytes,7,opt,name=method,proto3" json:"method,omitempty"`
 	Carrier           string                 `protobuf:"bytes,8,opt,name=carrier,proto3" json:"carrier,omitempty"`
 	PointId           string                 `protobuf:"bytes,9,opt,name=point_id,json=pointId,proto3" json:"point_id,omitempty"`
+	Split             bool                   `protobuf:"varint,10,opt,name=split,proto3" json:"split,omitempty"`
 	unknownFields     protoimpl.UnknownFields
 	sizeCache         protoimpl.SizeCache
 }
@@ -437,6 +438,13 @@ func (x *QuoteRequest) GetPointId() string {
 	return ""
 }
 
+func (x *QuoteRequest) GetSplit() bool {
+	if x != nil {
+		return x.Split
+	}
+	return false
+}
+
 type QuoteResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Options       []*DeliveryOption      `protobuf:"bytes,1,rep,name=options,proto3" json:"options,omitempty"`
@@ -494,6 +502,7 @@ type DeliveryOption struct {
 	DeliveryFrom   int64                  `protobuf:"varint,9,opt,name=delivery_from,json=deliveryFrom,proto3" json:"delivery_from,omitempty"`
 	DeliveryTo     int64                  `protobuf:"varint,10,opt,name=delivery_to,json=deliveryTo,proto3" json:"delivery_to,omitempty"`
 	ReviewRequired bool                   `protobuf:"varint,11,opt,name=review_required,json=reviewRequired,proto3" json:"review_required,omitempty"`
+	Parts          []*OptionPart          `protobuf:"bytes,12,rep,name=parts,proto3" json:"parts,omitempty"`
 	unknownFields  protoimpl.UnknownFields
 	sizeCache      protoimpl.SizeCache
 }
@@ -605,6 +614,81 @@ func (x *DeliveryOption) GetReviewRequired() bool {
 	return false
 }
 
+func (x *DeliveryOption) GetParts() []*OptionPart {
+	if x != nil {
+		return x.Parts
+	}
+	return nil
+}
+
+type OptionPart struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	Quantities     map[string]int32       `protobuf:"bytes,1,rep,name=quantities,proto3" json:"quantities,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"varint,2,opt,name=value"`
+	CustomerAmount int64                  `protobuf:"varint,2,opt,name=customer_amount,json=customerAmount,proto3" json:"customer_amount,omitempty"`
+	DeliveryFrom   int64                  `protobuf:"varint,3,opt,name=delivery_from,json=deliveryFrom,proto3" json:"delivery_from,omitempty"`
+	DeliveryTo     int64                  `protobuf:"varint,4,opt,name=delivery_to,json=deliveryTo,proto3" json:"delivery_to,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *OptionPart) Reset() {
+	*x = OptionPart{}
+	mi := &file_logistics_v1_service_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *OptionPart) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*OptionPart) ProtoMessage() {}
+
+func (x *OptionPart) ProtoReflect() protoreflect.Message {
+	mi := &file_logistics_v1_service_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use OptionPart.ProtoReflect.Descriptor instead.
+func (*OptionPart) Descriptor() ([]byte, []int) {
+	return file_logistics_v1_service_proto_rawDescGZIP(), []int{8}
+}
+
+func (x *OptionPart) GetQuantities() map[string]int32 {
+	if x != nil {
+		return x.Quantities
+	}
+	return nil
+}
+
+func (x *OptionPart) GetCustomerAmount() int64 {
+	if x != nil {
+		return x.CustomerAmount
+	}
+	return 0
+}
+
+func (x *OptionPart) GetDeliveryFrom() int64 {
+	if x != nil {
+		return x.DeliveryFrom
+	}
+	return 0
+}
+
+func (x *OptionPart) GetDeliveryTo() int64 {
+	if x != nil {
+		return x.DeliveryTo
+	}
+	return 0
+}
+
 type ValidateOptionRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	OptionId      string                 `protobuf:"bytes,1,opt,name=option_id,json=optionId,proto3" json:"option_id,omitempty"`
@@ -615,7 +699,7 @@ type ValidateOptionRequest struct {
 
 func (x *ValidateOptionRequest) Reset() {
 	*x = ValidateOptionRequest{}
-	mi := &file_logistics_v1_service_proto_msgTypes[8]
+	mi := &file_logistics_v1_service_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -627,7 +711,7 @@ func (x *ValidateOptionRequest) String() string {
 func (*ValidateOptionRequest) ProtoMessage() {}
 
 func (x *ValidateOptionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_logistics_v1_service_proto_msgTypes[8]
+	mi := &file_logistics_v1_service_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -640,7 +724,7 @@ func (x *ValidateOptionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ValidateOptionRequest.ProtoReflect.Descriptor instead.
 func (*ValidateOptionRequest) Descriptor() ([]byte, []int) {
-	return file_logistics_v1_service_proto_rawDescGZIP(), []int{8}
+	return file_logistics_v1_service_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *ValidateOptionRequest) GetOptionId() string {
@@ -686,7 +770,7 @@ const file_logistics_v1_service_proto_rawDesc = "" +
 	"\x01x\x18\x03 \x01(\x05R\x01x\x12\f\n" +
 	"\x01y\x18\x04 \x01(\x05R\x01y\x12\f\n" +
 	"\x01z\x18\x05 \x01(\x05R\x01z\x12\x14\n" +
-	"\x05grams\x18\x06 \x01(\x03R\x05grams\"\xab\x02\n" +
+	"\x05grams\x18\x06 \x01(\x03R\x05grams\"\xc1\x02\n" +
 	"\fQuoteRequest\x12\x1b\n" +
 	"\torigin_id\x18\x01 \x01(\tR\boriginId\x12.\n" +
 	"\x13production_quote_id\x18\x02 \x01(\tR\x11productionQuoteId\x12\x1a\n" +
@@ -696,9 +780,11 @@ const file_logistics_v1_service_proto_rawDesc = "" +
 	"\x05items\x18\x06 \x03(\v2\x12.logistics.v1.ItemR\x05items\x12\x16\n" +
 	"\x06method\x18\a \x01(\tR\x06method\x12\x18\n" +
 	"\acarrier\x18\b \x01(\tR\acarrier\x12\x19\n" +
-	"\bpoint_id\x18\t \x01(\tR\apointId\"G\n" +
+	"\bpoint_id\x18\t \x01(\tR\apointId\x12\x14\n" +
+	"\x05split\x18\n" +
+	" \x01(\bR\x05split\"G\n" +
 	"\rQuoteResponse\x126\n" +
-	"\aoptions\x18\x01 \x03(\v2\x1c.logistics.v1.DeliveryOptionR\aoptions\"\xf5\x02\n" +
+	"\aoptions\x18\x01 \x03(\v2\x1c.logistics.v1.DeliveryOptionR\aoptions\"\xa5\x03\n" +
 	"\x0eDeliveryOption\x12\x1b\n" +
 	"\toption_id\x18\x01 \x01(\tR\boptionId\x12\x16\n" +
 	"\x06method\x18\x02 \x01(\tR\x06method\x12\x18\n" +
@@ -713,7 +799,20 @@ const file_logistics_v1_service_proto_rawDesc = "" +
 	"\vdelivery_to\x18\n" +
 	" \x01(\x03R\n" +
 	"deliveryTo\x12'\n" +
-	"\x0freview_required\x18\v \x01(\bR\x0ereviewRequired\"f\n" +
+	"\x0freview_required\x18\v \x01(\bR\x0ereviewRequired\x12.\n" +
+	"\x05parts\x18\f \x03(\v2\x18.logistics.v1.OptionPartR\x05parts\"\x84\x02\n" +
+	"\n" +
+	"OptionPart\x12H\n" +
+	"\n" +
+	"quantities\x18\x01 \x03(\v2(.logistics.v1.OptionPart.QuantitiesEntryR\n" +
+	"quantities\x12'\n" +
+	"\x0fcustomer_amount\x18\x02 \x01(\x03R\x0ecustomerAmount\x12#\n" +
+	"\rdelivery_from\x18\x03 \x01(\x03R\fdeliveryFrom\x12\x1f\n" +
+	"\vdelivery_to\x18\x04 \x01(\x03R\n" +
+	"deliveryTo\x1a=\n" +
+	"\x0fQuantitiesEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\x05R\x05value:\x028\x01\"f\n" +
 	"\x15ValidateOptionRequest\x12\x1b\n" +
 	"\toption_id\x18\x01 \x01(\tR\boptionId\x120\n" +
 	"\x05input\x18\x02 \x01(\v2\x1a.logistics.v1.QuoteRequestR\x05input2e\n" +
@@ -736,7 +835,7 @@ func file_logistics_v1_service_proto_rawDescGZIP() []byte {
 	return file_logistics_v1_service_proto_rawDescData
 }
 
-var file_logistics_v1_service_proto_msgTypes = make([]protoimpl.MessageInfo, 9)
+var file_logistics_v1_service_proto_msgTypes = make([]protoimpl.MessageInfo, 11)
 var file_logistics_v1_service_proto_goTypes = []any{
 	(*DetailsRequest)(nil),        // 0: logistics.v1.DetailsRequest
 	(*DispatchDetails)(nil),       // 1: logistics.v1.DispatchDetails
@@ -746,25 +845,29 @@ var file_logistics_v1_service_proto_goTypes = []any{
 	(*QuoteRequest)(nil),          // 5: logistics.v1.QuoteRequest
 	(*QuoteResponse)(nil),         // 6: logistics.v1.QuoteResponse
 	(*DeliveryOption)(nil),        // 7: logistics.v1.DeliveryOption
-	(*ValidateOptionRequest)(nil), // 8: logistics.v1.ValidateOptionRequest
+	(*OptionPart)(nil),            // 8: logistics.v1.OptionPart
+	(*ValidateOptionRequest)(nil), // 9: logistics.v1.ValidateOptionRequest
+	nil,                           // 10: logistics.v1.OptionPart.QuantitiesEntry
 }
 var file_logistics_v1_service_proto_depIdxs = []int32{
-	4, // 0: logistics.v1.QuoteRequest.items:type_name -> logistics.v1.Item
-	7, // 1: logistics.v1.QuoteResponse.options:type_name -> logistics.v1.DeliveryOption
-	5, // 2: logistics.v1.ValidateOptionRequest.input:type_name -> logistics.v1.QuoteRequest
-	0, // 3: logistics.v1.DispatchContacts.GetDispatchDetails:input_type -> logistics.v1.DetailsRequest
-	2, // 4: logistics.v1.Logistics.ConfirmHandover:input_type -> logistics.v1.HandoverRequest
-	5, // 5: logistics.v1.Logistics.Quote:input_type -> logistics.v1.QuoteRequest
-	8, // 6: logistics.v1.Logistics.ValidateOption:input_type -> logistics.v1.ValidateOptionRequest
-	1, // 7: logistics.v1.DispatchContacts.GetDispatchDetails:output_type -> logistics.v1.DispatchDetails
-	3, // 8: logistics.v1.Logistics.ConfirmHandover:output_type -> logistics.v1.Shipment
-	6, // 9: logistics.v1.Logistics.Quote:output_type -> logistics.v1.QuoteResponse
-	7, // 10: logistics.v1.Logistics.ValidateOption:output_type -> logistics.v1.DeliveryOption
-	7, // [7:11] is the sub-list for method output_type
-	3, // [3:7] is the sub-list for method input_type
-	3, // [3:3] is the sub-list for extension type_name
-	3, // [3:3] is the sub-list for extension extendee
-	0, // [0:3] is the sub-list for field type_name
+	4,  // 0: logistics.v1.QuoteRequest.items:type_name -> logistics.v1.Item
+	7,  // 1: logistics.v1.QuoteResponse.options:type_name -> logistics.v1.DeliveryOption
+	8,  // 2: logistics.v1.DeliveryOption.parts:type_name -> logistics.v1.OptionPart
+	10, // 3: logistics.v1.OptionPart.quantities:type_name -> logistics.v1.OptionPart.QuantitiesEntry
+	5,  // 4: logistics.v1.ValidateOptionRequest.input:type_name -> logistics.v1.QuoteRequest
+	0,  // 5: logistics.v1.DispatchContacts.GetDispatchDetails:input_type -> logistics.v1.DetailsRequest
+	2,  // 6: logistics.v1.Logistics.ConfirmHandover:input_type -> logistics.v1.HandoverRequest
+	5,  // 7: logistics.v1.Logistics.Quote:input_type -> logistics.v1.QuoteRequest
+	9,  // 8: logistics.v1.Logistics.ValidateOption:input_type -> logistics.v1.ValidateOptionRequest
+	1,  // 9: logistics.v1.DispatchContacts.GetDispatchDetails:output_type -> logistics.v1.DispatchDetails
+	3,  // 10: logistics.v1.Logistics.ConfirmHandover:output_type -> logistics.v1.Shipment
+	6,  // 11: logistics.v1.Logistics.Quote:output_type -> logistics.v1.QuoteResponse
+	7,  // 12: logistics.v1.Logistics.ValidateOption:output_type -> logistics.v1.DeliveryOption
+	9,  // [9:13] is the sub-list for method output_type
+	5,  // [5:9] is the sub-list for method input_type
+	5,  // [5:5] is the sub-list for extension type_name
+	5,  // [5:5] is the sub-list for extension extendee
+	0,  // [0:5] is the sub-list for field type_name
 }
 
 func init() { file_logistics_v1_service_proto_init() }
@@ -778,7 +881,7 @@ func file_logistics_v1_service_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_logistics_v1_service_proto_rawDesc), len(file_logistics_v1_service_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   9,
+			NumMessages:   11,
 			NumExtensions: 0,
 			NumServices:   2,
 		},

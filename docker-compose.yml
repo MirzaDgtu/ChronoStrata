@@ -173,6 +173,7 @@ services:
     command: /app/migrate
     environment: &logistics-env
       LOGISTICS_DATABASE_URL: postgres://logistics:${LOGISTICS_DB_PASSWORD:-local-logistics}@logistics-db:5432/logistics?sslmode=disable
+      LOGISTICS_SPLIT: ${LOGISTICS_SPLIT:-0}
       LOGISTICS_SANDBOX: ${LOGISTICS_SANDBOX:-0}
       LOGISTICS_GRPC_ADDR: ":9090"
       LOGISTICS_TOKEN: ${LOGISTICS_TOKEN:-}
