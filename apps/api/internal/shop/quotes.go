@@ -249,28 +249,40 @@ func createQuote(r *request) (any, error) {
 	if q.Plan.Printer == "" {
 		return nil, conflict
 	}
-	calc := rates.input()
 	if os.Getenv("DELIVERY_MODE") == logisticsMode {
 		q.Mode = logisticsMode
-		calc.Packaging = 0
-	} else {
-		calc.Delivery = 35000
 	}
-	calc.MachineSeconds = q.Plan.Seconds
-	calc.LaborSeconds = int64(600 * len(q.Plan.Beds))
 	for id, mg := range q.Plan.Materials {
 		if err = stock(r, id, mg); err != nil {
 			return nil, err
 		}
-		calc.Materials = append(calc.Materials, pricing.MaterialInput{ID: id, Milligrams: mg, PricePerKilogram: rates.PricePerKilogram})
 	}
-	costs, err := pricing.Calculate(calc)
+	costs, err := productionCosts(q.Plan, rates, q.Mode)
 	if err != nil {
 		return nil, invalid
 	}
 	q.Plan.Costs = &costs
 	q.Total = total{costs.Currency, costs.PartyPrice, costs.Delivery, costs.GrandTotal}
 	return saveQuote(r, q)
+}
+
+// Local pickup uses the workshop packaging charge. For shipped orders the
+// Logistics option already includes the chosen boxes.
+func productionCosts(p plan, rates tariff, mode string) (pricing.Breakdown, error) {
+	calc := rates.input()
+	switch mode {
+	case "", "legacy":
+		calc.Delivery = 35000
+	case "pickup":
+	default:
+		calc.Packaging = 0
+	}
+	calc.MachineSeconds = p.Seconds
+	calc.LaborSeconds = int64(600 * len(p.Beds))
+	for id, mg := range p.Materials {
+		calc.Materials = append(calc.Materials, pricing.MaterialInput{ID: id, Milligrams: mg, PricePerKilogram: rates.PricePerKilogram})
+	}
+	return pricing.Calculate(calc)
 }
 
 func saveQuote(r *request, q quote) (any, error) {

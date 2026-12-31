@@ -186,6 +186,17 @@ func selectDelivery(r *request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	if o.Method == "pickup" {
+		var rates tariff
+		if err := r.row("select snapshot from tariff_profiles where id=$1", q.Tariff).Scan(&rates); err != nil {
+			return nil, err
+		}
+		costs, err := productionCosts(q.Plan, rates, o.Method)
+		if err != nil {
+			return nil, invalid
+		}
+		q.Plan.Costs = &costs
+	}
 	if o.CustomerAmount > math.MaxInt64-int64(q.Total.Party) {
 		return nil, conflict
 	}

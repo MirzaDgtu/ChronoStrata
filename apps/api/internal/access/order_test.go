@@ -70,7 +70,11 @@ func runOrder(t *testing.T, scenario string) {
 	if strings.HasPrefix(scenario, "delivery") && scenario != "delivery-loss" {
 		machineRate = 3000
 	}
-	tariff := admin("tariffs", map[string]any{"currency": "RUB", "pricePerKilogram": 100000, "machineHourlyRate": machineRate, "laborHourlyRate": 12000, "packaging": 500, "minimumPartyPrice": 1000, "fixedPaymentFee": 0, "defectBasisPoints": 100, "marginBasisPoints": 1000, "paymentBasisPoints": 0, "taxBasisPoints": 0})
+	packaging := 500
+	if scenario == "delivery-packaging-loss" || scenario == "delivery-courier" {
+		packaging = 30000
+	}
+	tariff := admin("tariffs", map[string]any{"currency": "RUB", "pricePerKilogram": 100000, "machineHourlyRate": machineRate, "laborHourlyRate": 12000, "packaging": packaging, "minimumPartyPrice": 1000, "fixedPaymentFee": 0, "defectBasisPoints": 100, "marginBasisPoints": 1000, "paymentBasisPoints": 0, "taxBasisPoints": 0})
 	part := uuid.NewString()
 	var version string
 	ctx := t.Context()
@@ -268,7 +272,7 @@ func runOrder(t *testing.T, scenario string) {
 		if scenario == "delivery-handover" {
 			post("/operator/shipments/"+id+"/handover", op, map[string]int{"revision": 1}, 404)
 		}
-		if scenario == "delivery-loss" {
+		if scenario == "delivery-loss" || scenario == "delivery-packaging-loss" {
 			post(pay, guest, map[string]any{}, 409)
 			return
 		}
