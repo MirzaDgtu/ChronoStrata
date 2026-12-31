@@ -419,6 +419,20 @@ components:
         partyPrice: { $ref: '#/components/schemas/Money' }
         delivery: { $ref: '#/components/schemas/Money' }
         grandTotal: { $ref: '#/components/schemas/Money' }
+    DeliveryOption:
+      type: object
+      required: [optionId, method, carrier, channel, currency, customerAmount, validUntil, deliveryFrom, deliveryTo, reviewRequired]
+      properties:
+        optionId: { type: string }
+        method: { type: string }
+        carrier: { type: string }
+        channel: { type: string }
+        currency: { $ref: '#/components/schemas/Currency' }
+        customerAmount: { $ref: '#/components/schemas/Money' }
+        validUntil: { $ref: '#/components/schemas/Time' }
+        deliveryFrom: { $ref: '#/components/schemas/Time' }
+        deliveryTo: { $ref: '#/components/schemas/Time' }
+        reviewRequired: { type: boolean }
     Offer:
       type: object
       required: [id, state, modelVersionId, total, expiresAt, estimatedPartyPrice, request, plan, tariffProfileId]
@@ -434,6 +448,9 @@ components:
             nozzle: { type: number }
             size: { type: array, items: { type: number } }
             stock: { type: object, additionalProperties: { type: integer } }
+        deliveryMode: { type: string, enum: [legacy, logistics_v1] }
+        deliveryPending: { type: boolean, description: If true the price covers production only. }
+        optionId: { type: string }
         estimatedPartyPrice: { $ref: '#/components/schemas/Money' }
         request: { $ref: '#/components/schemas/QuoteRequest' }
         plan: { $ref: '#/components/schemas/BedPlan' }
@@ -458,8 +475,13 @@ components:
         reservationId: { $ref: '#/components/schemas/Id' }
     Checkout:
       type: object
-      required: [quoteVersionId, deliveryAddress, recipient, confirmedTotal]
+      description: Pickup requires optionId and no address. Other methods require the exact quoted address. Legacy checkout requires deliveryAddress.
+      required: [quoteVersionId, recipient, confirmedTotal]
+      anyOf:
+        - required: [deliveryAddress]
+        - required: [optionId]
       properties:
+        optionId: { type: string }
         recipient: { $ref: '#/components/schemas/Text' }
         confirmedTotal: { $ref: '#/components/schemas/Total' }
         quoteVersionId: { $ref: '#/components/schemas/Id' }
@@ -477,7 +499,7 @@ components:
         trackingNumber: { $ref: '#/components/schemas/Text' }
         carrier: { $ref: '#/components/schemas/Text' }
         recipient: { $ref: '#/components/schemas/Text' }
-        deliveryAddress: { $ref: '#/components/schemas/Text' }
+        deliveryAddress: { type: string, description: Empty for workshop pickup. }
         email: { $ref: '#/components/schemas/Text' }
         jobs: { type: array, items: { $ref: '#/components/schemas/Job' } }
         history: { type: array, items: { $ref: '#/components/schemas/StatusEntry' } }
@@ -1585,6 +1607,64 @@ paths:
         '429': { $ref: '#/components/responses/Problem' }
         '503': { $ref: '#/components/responses/Problem' }
         '500': { $ref: '#/components/responses/Problem' }
+  /quotes/{id}/delivery-options:
+    post:
+      operationId: deliveryOptions
+      summary: Calculate delivery options
+      description: Calculate delivery options. Conflicts require refreshing the current version.
+      security: [{ Guest: [] }]
+      parameters:
+        - $ref: '#/components/parameters/Id'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [method], properties: { method: { type: string, enum: [pickup] } } }
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema: { type: object, required: [options], properties: { options: { type: array, items: { $ref: '#/components/schemas/DeliveryOption' } } } }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
+        '500': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Problem' }
+  /quotes/{id}/delivery-selection:
+    post:
+      operationId: selectDelivery
+      summary: Create a new offer with delivery
+      description: Create a new offer with delivery. Conflicts require refreshing the current version.
+      security: [{ Guest: [] }]
+      parameters:
+        - $ref: '#/components/parameters/Id'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [optionId], properties: { optionId: { type: string } } }
+      responses:
+        '201':
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Offer' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
+        '500': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Problem' }
   /quotes/{id}:
     get:
       operationId: getQuote

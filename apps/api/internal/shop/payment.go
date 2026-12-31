@@ -38,8 +38,30 @@ func pay(r *request) (any, error) {
 	if o.State != "awaiting_payment" && o.PaymentState != "succeeded" {
 		return nil, conflict
 	}
-	if err = r.exec("UPDATE sandbox_charges SET paid=true WHERE payment_id=$1", o.Payment); err != nil {
+	var paid bool
+	if err := r.row("select paid from sandbox_charges where payment_id=$1 for update", o.Payment).Scan(&paid); err != nil {
 		return nil, err
+	}
+	if !paid {
+		q, err := loadQuote(r, o.Quote)
+		if err != nil {
+			return nil, err
+		}
+		if q.Mode == logisticsMode {
+			var ok bool
+			if err := r.row("select $1::uuid=(select id from tariff_profiles order by created_at desc,id limit 1)", q.Tariff).Scan(&ok); err != nil {
+				return nil, err
+			}
+			if !ok || q.Reservation == "" || !q.Expires.After(time.Now()) || q.Total != o.Total {
+				return nil, conflict
+			}
+			if _, err := checkOption(r, q, q.OptionID); err != nil {
+				return nil, err
+			}
+		}
+		if err = r.exec("UPDATE sandbox_charges SET paid=true WHERE payment_id=$1", o.Payment); err != nil {
+			return nil, err
+		}
 	}
 	if deferEvent {
 		return object{"id": o.Payment, "state": o.PaymentState}, nil

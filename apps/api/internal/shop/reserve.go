@@ -45,6 +45,9 @@ func current(r *request, q quote) error {
 	return nil
 }
 func book(r *request, q quote, until time.Time) (string, error) {
+	if q.Pending {
+		return "", conflict
+	}
 	if err := current(r, q); err != nil {
 		return "", err
 	}
@@ -154,7 +157,7 @@ func accept(r *request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	if q.State != "offered" && q.State != "accepted" {
+	if q.Pending || q.State != "offered" && q.State != "accepted" {
 		return nil, conflict
 	}
 	if err = current(r, q); err != nil {

@@ -91,10 +91,10 @@ func checkout(r *request) (any, error) {
 		return nil, unavailable
 	}
 	in, err := parse[struct {
-		QuoteVersionID, DeliveryAddress, Recipient string
-		ConfirmedTotal                             total
+		QuoteVersionID, DeliveryAddress, Recipient, OptionID string
+		ConfirmedTotal                                       total
 	}](r)
-	if err != nil || strings.TrimSpace(in.DeliveryAddress) == "" || strings.TrimSpace(in.Recipient) == "" {
+	if err != nil || strings.TrimSpace(in.Recipient) == "" {
 		return nil, invalid
 	}
 	q, err := loadQuote(r, in.QuoteVersionID)
@@ -107,6 +107,20 @@ func checkout(r *request) (any, error) {
 	if q.State != "accepted" || q.Reservation == "" || in.ConfirmedTotal != q.Total {
 		return nil, conflict
 	}
+	if q.Mode == logisticsMode {
+		if q.OptionID == "" || q.OptionID != in.OptionID {
+			return nil, conflict
+		}
+		o, err := checkOption(r, q, in.OptionID)
+		if err != nil {
+			return nil, err
+		}
+		if in.DeliveryAddress != r.delivery.input.Destination || int64(q.Total.Delivery) != o.CustomerAmount {
+			return nil, conflict
+		}
+	} else if strings.TrimSpace(in.DeliveryAddress) == "" || in.OptionID != "" {
+		return nil, invalid
+	}
 	var active string
 	if err = r.row("SELECT id FROM reservations WHERE id=$1 AND state='active' AND expires_at>clock_timestamp() FOR UPDATE", q.Reservation).Scan(&active); err != nil {
 		return nil, err
@@ -116,6 +130,11 @@ func checkout(r *request) (any, error) {
  VALUES($1,'awaiting_payment',$2,$3,$4,$5,$6,$7,$8) RETURNING id`, q.ID, q.Total.Currency, q.Total.Party, q.Total.Delivery, q.Total.Grand, in.Recipient, in.DeliveryAddress, q.Plan.Ship).Scan(&id)
 	if err != nil {
 		return nil, err
+	}
+	if q.Mode == logisticsMode {
+		if err := r.exec("update orders set delivery_snapshot=(select snapshot from delivery_choices where option_id=$2) where id=$1", id, q.OptionID); err != nil {
+			return nil, err
+		}
 	}
 	err = r.row(`INSERT INTO payments(order_id,provider,provider_payment_id,state,amount,currency)
  VALUES($1,'sandbox',$2,'pending',$3,$4) RETURNING id`, id, uuid.NewString(), q.Total.Grand, q.Total.Currency).Scan(&pid)

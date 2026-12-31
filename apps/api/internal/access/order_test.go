@@ -106,7 +106,33 @@ func runOrder(t *testing.T, scenario string) {
 		return
 	}
 	review := map[string]any{"tariffProfileId": tariff, "total": quote["total"], "expiresAt": time.Now().Add(time.Hour), "reason": "test"}
+	logisticsOrder := strings.HasPrefix(scenario, "delivery")
+	if logisticsOrder {
+		if quote["deliveryPending"] != true {
+			t.Fatal("expected pending delivery")
+		}
+		review["total"] = map[string]any{"partyPrice": 20000, "delivery": 0, "grandTotal": 20000, "currency": "RUB"}
+	}
 	post("/operator/quotes/"+q+"/review", op, review, 200)
+	var option string
+	if logisticsOrder {
+		t.Setenv("DELIVERY_MODE", "legacy")
+		post("/quote-versions/"+q+"/accept", guest, map[string]any{}, 409)
+		route := "/quotes/" + q
+		options := post(route+"/delivery-options", guest, map[string]any{"method": "pickup"}, 200)
+		option = options["options"].([]any)[0].(map[string]any)["optionId"].(string)
+		selectPath := route + "/delivery-selection"
+		post(selectPath, other, map[string]string{"optionId": option}, 404)
+		post(selectPath, guest, map[string]string{"optionId": "foreign"}, 409)
+		selected := post(selectPath, guest, map[string]string{"optionId": option}, 201)
+		q = selected["id"].(string)
+		if selected["id"] == quote["id"] || selected["deliveryPending"] == true {
+			t.Fatal("missing new version")
+		}
+		if !reflect.DeepEqual(selected["total"], map[string]any{"partyPrice": float64(20000), "delivery": float64(0), "grandTotal": float64(20000), "currency": "RUB"}) {
+			t.Fatal(selected["total"])
+		}
+	}
 	if scenario == "revision" {
 		next := post("/operator/quotes/"+q+"/versions", op, review, 201)
 		old := call("GET", "/quotes/"+q, guest, "", "", 200)
@@ -166,6 +192,11 @@ func runOrder(t *testing.T, scenario string) {
 	offer := post("/quote-versions/"+q+"/accept", guest, map[string]any{}, 200)
 	body := map[string]any{"quoteVersionId": q, "recipient": "Test", "deliveryAddress": "Test street", "confirmedTotal": offer["total"]}
 	post("/checkout", guest, map[string]any{"quoteVersionId": q, "recipient": "Test", "deliveryAddress": "Test", "confirmedTotal": map[string]any{"currency": "RUB", "grandTotal": 1}}, 409)
+	if logisticsOrder {
+		body["optionId"] = option
+		post("/checkout", guest, body, 409)
+		delete(body, "deliveryAddress")
+	}
 	checkout, _ := json.Marshal(body)
 	if scenario == "paint" {
 		guest = call("POST", "/customer/register", guest, "buyer", `{"email":"buyer@example.test","password":"password"}`, 201)["token"].(string)
@@ -208,6 +239,44 @@ func runOrder(t *testing.T, scenario string) {
 		}
 	}
 	inspect := func() map[string]any { return call("GET", "/operator/orders/"+id, op, "", "", 200) }
+	if logisticsOrder {
+		var count int
+		if err := s.db.QueryRow(ctx, "select count(*) from payments").Scan(&count); err != nil || count != 1 {
+			t.Fatal("payment count", count, err)
+		}
+		if scenario == "delivery-link" {
+			token := strings.Split(order["paymentUrl"].(string), "#")[1]
+			post("/sandbox/confirm", "", map[string]string{"token": token}, 200)
+			if inspect()["state"] != "queued" {
+				t.Fatal("link confirmation failed")
+			}
+			return
+		}
+		if scenario == "delivery-tariff" {
+			sql("INSERT INTO tariff_profiles(version,currency,snapshot) VALUES('new','RUB','{}')")
+			post(pay, guest, map[string]any{}, 409)
+			return
+		}
+		if scenario == "delivery-expired" {
+			sql("update quotes set expires_at=now() where id=$1", q)
+			post(pay, guest, map[string]any{}, 409)
+			if inspect()["paymentState"] != "pending" {
+				t.Fatal("charged expired option")
+			}
+			return
+		}
+		if scenario == "delivery-late" {
+			post(pay, guest, map[string]bool{"deferWebhook": true}, 200)
+			sql("update quotes set expires_at=now() where id=$1", q)
+			t.Setenv("LOGISTICS_TARGET", "")
+			post(pay, guest, map[string]any{}, 200)
+			post(pay, guest, map[string]any{}, 200)
+			if inspect()["state"] != "queued" {
+				t.Fatal("lost paid order")
+			}
+			return
+		}
+	}
 	switch scenario {
 	case "late":
 		sql("UPDATE reservations SET expires_at=now() WHERE quote_id=$1", q)
@@ -304,6 +373,9 @@ func runOrder(t *testing.T, scenario string) {
 	jobs := paid["jobs"].([]any)
 	if paid["state"] != "queued" || len(jobs) != 2 {
 		t.Fatalf("expected two beds: %v", paid)
+	}
+	if scenario == "delivery" {
+		return
 	}
 	if scenario == "production" {
 		for _, days := range []int{30, 31} {

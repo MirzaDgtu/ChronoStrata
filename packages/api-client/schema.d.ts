@@ -617,6 +617,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/quotes/{id}/delivery-options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Calculate delivery options
+         * @description Calculate delivery options. Conflicts require refreshing the current version.
+         */
+        post: operations["deliveryOptions"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/quotes/{id}/delivery-selection": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create a new offer with delivery
+         * @description Create a new offer with delivery. Conflicts require refreshing the current version.
+         */
+        post: operations["selectDelivery"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/quotes/{id}": {
         parameters: {
             query?: never;
@@ -1700,6 +1740,18 @@ export interface components {
             delivery: components["schemas"]["Money"];
             grandTotal: components["schemas"]["Money"];
         };
+        DeliveryOption: {
+            optionId: string;
+            method: string;
+            carrier: string;
+            channel: string;
+            currency: components["schemas"]["Currency"];
+            customerAmount: components["schemas"]["Money"];
+            validUntil: components["schemas"]["Time"];
+            deliveryFrom: components["schemas"]["Time"];
+            deliveryTo: components["schemas"]["Time"];
+            reviewRequired: boolean;
+        };
         Offer: {
             modelId?: components["schemas"]["Id"];
             orderId?: components["schemas"]["Id"];
@@ -1713,6 +1765,11 @@ export interface components {
                     [key: string]: number;
                 };
             };
+            /** @enum {string} */
+            deliveryMode?: "legacy" | "logistics_v1";
+            /** @description If true the price covers production only. */
+            deliveryPending?: boolean;
+            optionId?: string;
             estimatedPartyPrice: components["schemas"]["Money"];
             request: components["schemas"]["QuoteRequest"];
             plan: components["schemas"]["BedPlan"];
@@ -1733,12 +1790,14 @@ export interface components {
         Acceptance: {
             reservationId?: components["schemas"]["Id"];
         };
+        /** @description Pickup requires optionId and no address. Other methods require the exact quoted address. Legacy checkout requires deliveryAddress. */
         Checkout: {
+            optionId?: string;
             recipient: components["schemas"]["Text"];
             confirmedTotal: components["schemas"]["Total"];
             quoteVersionId: components["schemas"]["Id"];
-            deliveryAddress: components["schemas"]["Text"];
-        };
+            deliveryAddress?: components["schemas"]["Text"];
+        } | unknown | unknown;
         Order: {
             shipmentId?: string;
             paymentId: components["schemas"]["Id"];
@@ -1749,7 +1808,8 @@ export interface components {
             trackingNumber?: components["schemas"]["Text"];
             carrier?: components["schemas"]["Text"];
             recipient: components["schemas"]["Text"];
-            deliveryAddress: components["schemas"]["Text"];
+            /** @description Empty for workshop pickup. */
+            deliveryAddress: string;
             email: components["schemas"]["Text"];
             jobs?: components["schemas"]["Job"][];
             history: components["schemas"]["StatusEntry"][];
@@ -3173,6 +3233,87 @@ export interface operations {
             400: components["responses"]["Problem"];
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
+        };
+    };
+    deliveryOptions: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    method: "pickup";
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        options: components["schemas"]["DeliveryOption"][];
+                    };
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
+        };
+    };
+    selectDelivery: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    optionId: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Offer"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
             409: components["responses"]["Problem"];
             422: components["responses"]["Problem"];
             429: components["responses"]["Problem"];

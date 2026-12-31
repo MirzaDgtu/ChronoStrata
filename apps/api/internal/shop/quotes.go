@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"math"
 	"net/mail"
+	"os"
 	"time"
 
 	"github.com/MirzaDgtu/ChronoStrata/internal/geometry"
@@ -49,6 +50,9 @@ type plan struct {
 	Costs          *pricing.Breakdown `json:"costs,omitempty"`
 }
 type quote struct {
+	Mode        string          `json:"deliveryMode,omitempty"`
+	OptionID    string          `json:"optionId,omitempty"`
+	Pending     bool            `json:"deliveryPending,omitempty"`
 	ModelID     string          `json:"modelId,omitempty"`
 	Geometry    json.RawMessage `json:"geometry,omitempty"`
 	Machine     json.RawMessage `json:"machine,omitempty"`
@@ -246,7 +250,11 @@ func createQuote(r *request) (any, error) {
 		return nil, conflict
 	}
 	calc := rates.input()
-	calc.Delivery = 35000
+	if os.Getenv("DELIVERY_MODE") == logisticsMode {
+		q.Mode = logisticsMode
+	} else {
+		calc.Delivery = 35000
+	}
 	calc.MachineSeconds = q.Plan.Seconds
 	calc.LaborSeconds = int64(600 * len(q.Plan.Beds))
 	for id, mg := range q.Plan.Materials {
@@ -276,17 +284,24 @@ func saveQuote(r *request, q quote) (any, error) {
 			return nil, err
 		}
 	}
+	if q.Mode == logisticsMode {
+		if err := r.exec("update quotes set delivery_mode=$2,option_id=nullif($3,'') where id=$1", q.ID, q.Mode, q.OptionID); err != nil {
+			return nil, err
+		}
+		q.Pending = q.OptionID == ""
+	}
 	q.Estimated = q.Total.Party
 	return q, nil
 }
 
 func loadQuote(r *request, id string) (quote, error) {
 	var q quote
-	err := r.row(`SELECT q.id,q.state,q.model_version_id,q.tariff_profile_id,q.input_snapshot,q.output_snapshot,
+	err := r.row(`SELECT q.delivery_mode,coalesce(q.option_id,''),q.id,q.state,q.model_version_id,q.tariff_profile_id,q.input_snapshot,q.output_snapshot,
  q.currency,q.party_price,q.delivery_price,q.grand_total,q.expires_at,
  coalesce((SELECT id::text FROM reservations WHERE quote_id=q.id AND state='active' AND expires_at>now()),'')
  FROM quotes q JOIN model_versions v ON v.id=q.model_version_id JOIN model_files f ON f.id=v.model_file_id
- WHERE q.id=$1 AND ($2 OR f.owner_id=$3) FOR UPDATE OF f,q`, id, r.role != "guest", optionalID(r.user)).Scan(&q.ID, &q.State, &q.Model, &q.Tariff, &q.Input, &q.Plan, &q.Total.Currency, &q.Total.Party, &q.Total.Delivery, &q.Total.Grand, &q.Expires, &q.Reservation)
+ WHERE q.id=$1 AND ($2 OR f.owner_id=$3) FOR UPDATE OF f,q`, id, r.role != "guest", optionalID(r.user)).Scan(&q.Mode, &q.OptionID, &q.ID, &q.State, &q.Model, &q.Tariff, &q.Input, &q.Plan, &q.Total.Currency, &q.Total.Party, &q.Total.Delivery, &q.Total.Grand, &q.Expires, &q.Reservation)
+	q.Pending = q.Mode == logisticsMode && q.OptionID == ""
 	q.Estimated = q.Total.Party
 	if q.Expires.Before(time.Now()) && q.State == "offered" {
 		q.State = "expired"
@@ -342,6 +357,9 @@ func review(r *request) (any, error) {
 		return nil, err
 	}
 	if q.Tariff != in.TariffProfileID || q.Total.Currency != in.Total.Currency {
+		return nil, conflict
+	}
+	if q.Mode == logisticsMode && (in.Total.Delivery != 0 || q.OptionID != "") {
 		return nil, conflict
 	}
 	previous := q.State

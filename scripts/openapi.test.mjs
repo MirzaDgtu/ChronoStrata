@@ -13,7 +13,7 @@ test('version and operation catalog', () => {
   assert.equal(new Set(ids).size, ids.length)
   for (const id of ['createSession', 'loginStaff', 'loginCustomer', 'registerCustomer', 'changeCustomerPassword', 'getCustomerProfile', 'saveCustomerProfile', 'clearCustomerProfile', 'resumeGuest', 'createLink', 'revokeLinks',
     'logoutGuest', 'logoutStaff', 'uploadModel', 'listModels', 'confirmModel', 'createQuote', 'acceptQuote',
-    'checkout', 'getOrder', 'cancelOrder', 'paymentWebhook', 'refundPayment', 'reconcilePayment',
+    'deliveryOptions', 'selectDelivery', 'checkout', 'getOrder', 'cancelOrder', 'paymentWebhook', 'refundPayment', 'reconcilePayment',
     'reserve', 'createJob', 'recordAttempt', 'checkQuality', 'createShipment', 'setTracking',
     'dashboard', 'catalog', 'inspectQuote', 'sandboxPay', 'confirmSandbox', 'delayOrder']) {
     assert.ok(ids.includes(id), id)

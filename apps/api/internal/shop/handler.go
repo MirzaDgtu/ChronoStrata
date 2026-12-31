@@ -39,6 +39,8 @@ func Routes() []Route {
 		{"/operator/spools", "administrator", 201, createSpool},
 		{"/operator/tariffs", "administrator", 201, createTariff},
 		{"/quotes", "guest", 202, createQuote},
+		{"/quotes/{id}/delivery-options", "guest", 200, deliveryOptions},
+		{"/quotes/{id}/delivery-selection", "guest", 201, selectDelivery},
 		{"/quotes/{id}", "guest", 200, readQuote},
 		{"/operator/quotes/{id}", "staff", 200, readQuote},
 		{"/sandbox/confirm", "", 200, confirmSandbox},
@@ -83,6 +85,7 @@ func (op Route) Method() string {
 
 type object = map[string]any
 type request struct {
+	delivery                     deliveryCall
 	ctx                          context.Context
 	tx                           pgx.Tx
 	id, user, role, path, reason string
@@ -156,54 +159,65 @@ func (op Route) Execute(pool *pgxpool.Pool, req *http.Request, user, role string
 		}
 		return value, err
 	}
-	err = pgx.BeginFunc(r.ctx, pool, func(tx pgx.Tx) error {
-		r.tx = tx
-		if req.Method == "GET" {
-			var err error
-			result, err = run()
-			return err
-		}
-		actor := role
-		if actor == "guest" {
-			actor = "customer"
-		} else if actor == "" {
-			actor = "provider"
-		}
-		var reason struct{ Reason string }
-		_ = json.Unmarshal(body, &reason)
-		r.reason = strings.TrimSpace(reason.Reason)
-		if err := r.exec("SELECT set_config('pilot.actor',$1,true),set_config('pilot.reason',$2,true)", actor, r.reason); err != nil {
-			return err
-		}
-		scope := op.Path + ":" + r.id
-		key := hash([]byte(req.Header.Get("Idempotency-Key")))
-		tag, err := tx.Exec(r.ctx, `INSERT INTO idempotency_records(scope,actor,key,request_hash)
- VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING`, scope, user, key, hash(body))
-		if err != nil {
-			return err
-		}
-		if tag.RowsAffected() == 0 {
-			var expected string
-			var snapshot json.RawMessage
-			if err := r.row("SELECT request_hash,response_snapshot FROM idempotency_records WHERE scope=$1 AND actor=$2 AND key=$3", scope, user, key).Scan(&expected, &snapshot); err != nil {
+	originalID := r.id
+	execute := func() error {
+		r.id, r.body = originalID, body
+		return pgx.BeginFunc(r.ctx, pool, func(tx pgx.Tx) error {
+			r.tx = tx
+			if req.Method == "GET" {
+				var err error
+				result, err = run()
 				return err
 			}
-			if expected != hash(body) {
-				return conflict
+			actor := role
+			if actor == "guest" {
+				actor = "customer"
+			} else if actor == "" {
+				actor = "provider"
 			}
-			result = snapshot
-			return nil
-		}
-		result, err = run()
-		if err != nil {
-			return err
-		}
-		if err = r.exec("UPDATE idempotency_records SET response_snapshot=$4 WHERE scope=$1 AND actor=$2 AND key=$3", scope, user, key, result); err != nil {
-			return err
-		}
-		return r.exec(`INSERT INTO pilot_audit(actor_id,operation,resource_id,reason)
+			var reason struct{ Reason string }
+			_ = json.Unmarshal(body, &reason)
+			r.reason = strings.TrimSpace(reason.Reason)
+			if err := r.exec("SELECT set_config('pilot.actor',$1,true),set_config('pilot.reason',$2,true)", actor, r.reason); err != nil {
+				return err
+			}
+			scope := op.Path + ":" + r.id
+			key := hash([]byte(req.Header.Get("Idempotency-Key")))
+			tag, err := tx.Exec(r.ctx, `INSERT INTO idempotency_records(scope,actor,key,request_hash)
+ VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING`, scope, user, key, hash(body))
+			if err != nil {
+				return err
+			}
+			if tag.RowsAffected() == 0 {
+				var expected string
+				var snapshot json.RawMessage
+				if err := r.row("SELECT request_hash,response_snapshot FROM idempotency_records WHERE scope=$1 AND actor=$2 AND key=$3", scope, user, key).Scan(&expected, &snapshot); err != nil {
+					return err
+				}
+				if expected != hash(body) {
+					return conflict
+				}
+				result = snapshot
+				return nil
+			}
+			result, err = run()
+			if err != nil {
+				return err
+			}
+			if err = r.exec("UPDATE idempotency_records SET response_snapshot=$4 WHERE scope=$1 AND actor=$2 AND key=$3", scope, user, key, result); err != nil {
+				return err
+			}
+			return r.exec(`INSERT INTO pilot_audit(actor_id,operation,resource_id,reason)
  VALUES(NULLIF($1,'')::uuid,$2,COALESCE(NULLIF($3,'')::uuid,($4::jsonb->>'id')::uuid),$5)`, user, op.Path, r.id, result, r.reason)
-	})
+		})
+	}
+	err = execute()
+	if errors.Is(err, needRPC) {
+		r.tx = nil
+		if err = r.finishRPC(); err == nil {
+			err = execute()
+		}
+	}
 	if err == nil {
 		return result, op.Status
 	}
