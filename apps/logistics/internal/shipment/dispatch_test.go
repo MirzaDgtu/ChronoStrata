@@ -39,6 +39,15 @@ func TestAcceptedThenTimeout(t *testing.T) {
 	if err := Dispatch(ctx, db, provider, req); err != nil {
 		t.Fatal(err)
 	}
+	for _, tc := range []struct {
+		id string
+		ok bool
+	}{{id, true}, {rand.Text(), false}} {
+		ok, err := verifiedDispatch(ctx, db, tc.id)
+		if err != nil || ok != tc.ok {
+			t.Fatal("recovery", ok, err)
+		}
+	}
 	var calls, labels int
 	var external string
 	if err := db.QueryRow(ctx, "select calls,external_id,(select count(*) from shipment_labels where shipment_id=$1) from sandbox_receipts where reference=$1", id).Scan(&calls, &external, &labels); err != nil || calls != 1 || labels != 1 || external == "" {

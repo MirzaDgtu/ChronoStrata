@@ -1,5 +1,6 @@
 syntax = "proto3";
 package logistics.v1;
+import "logistics/v1/events.proto";
 option go_package = "github.com/MirzaDgtu/ChronoStrata/packages/logistics-proto/gen/logistics/v1;v1";
 
 service DispatchContacts {
@@ -7,7 +8,18 @@ service DispatchContacts {
 }
 message DetailsRequest { string shipment_id=1; }
 message DispatchDetails { string recipient=1; string address=2; }
+message OptionRequest { string option_id=1; }
+message PlanRequest { string plan_id=1; }
+message PlanSnapshot {
+ string plan_id=1;
+ repeated Shipment shipments=2;
+ repeated Event events=3;
+ repeated string plan_ids=4;
+ string order_id=5;
+}
 service Logistics {
+ rpc GetOptionSnapshot(OptionRequest) returns (DeliveryOption);
+ rpc GetPlanSnapshot(PlanRequest) returns (PlanSnapshot);
  rpc ConfirmHandover(HandoverRequest) returns (Shipment);
  rpc Quote(QuoteRequest) returns (QuoteResponse);
  rpc ValidateOption(ValidateOptionRequest) returns (DeliveryOption);
@@ -22,6 +34,7 @@ message Shipment {
  string shipment_id=1;
  string state=2;
  int64 revision=3;
+ bool dispatch_verified=4;
 }
 message Item {
  string part_id=1;

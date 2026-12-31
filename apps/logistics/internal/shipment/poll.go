@@ -21,7 +21,7 @@ import (
 
 func Poll(ctx context.Context, db *pgxpool.Pool) {
 	secret := os.Getenv("DISPATCH_CONTACTS_TOKEN")
-	conn, err := grpc.NewClient(os.Getenv("DISPATCH_CONTACTS_TARGET"), grpc.WithTransportCredentials(insecure.NewCredentials()))
+	conn, err := grpc.NewClient("passthrough:///"+os.Getenv("DISPATCH_CONTACTS_TARGET"), grpc.WithTransportCredentials(insecure.NewCredentials()))
 	if err != nil || len(secret) < 32 {
 		slog.Error("sandbox contacts unavailable")
 		if conn != nil {

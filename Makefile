@@ -41,6 +41,9 @@ help:
 	@echo make test         Run Go tests with current test settings
 	@echo make integration  Start local services and run Go tests with race detection
 	@echo make geometry     Compile the isolated WASI geometry parser
+	@echo make logistics-integration  Verify Logistics with isolated databases and Kafka
+	@echo make logistics-drill        Recover delivery projections from staggered backups
+	@echo make logistics-generate     Regenerate Protobuf contracts
 	@echo make drill        Exercise a local order and restore in separate Docker projects
 	@echo make generate     Regenerate TypeScript declarations
 	@echo make contract     Lint OpenAPI and verify contract and client
@@ -110,6 +113,10 @@ integration: up geometry
 generate:
 	npm run api:generate
 
+.PHONY: logistics-drill
+logistics-drill:
+	node scripts/logistics-drill.mjs
+
 .PHONY: logistics-generate
 logistics-generate:
 	node scripts/logistics-generate.mjs
@@ -130,6 +137,7 @@ contract:
 
 vuln:
 	$(GO) run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
+	go -C apps/logistics run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
 
 check: build vet test contract vuln
 	$(COMPOSE) config --quiet

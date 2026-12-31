@@ -9,6 +9,8 @@ import (
 	"github.com/MirzaDgtu/ChronoStrata/apps/logistics/internal/shipment"
 	v1 "github.com/MirzaDgtu/ChronoStrata/packages/logistics-proto/gen/logistics/v1"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 	"log/slog"
 	"net"
 	"net/http"
@@ -21,6 +23,13 @@ import (
 
 type rpcService struct{ *quote.Service }
 
+func (s *rpcService) GetPlanSnapshot(ctx context.Context, in *v1.PlanRequest) (*v1.PlanSnapshot, error) {
+	out, err := shipment.Snapshot(ctx, s.DB, in.PlanId)
+	if err != nil {
+		return nil, status.Error(codes.Unavailable, "snapshot unavailable")
+	}
+	return out, nil
+}
 func (s *rpcService) ConfirmHandover(ctx context.Context, req *v1.HandoverRequest) (*v1.Shipment, error) {
 	return shipment.Confirm(ctx, s.DB, req)
 }
@@ -69,6 +78,7 @@ func Run(worker bool) error {
 		}()
 	}
 	mux := http.NewServeMux()
+	mux.HandleFunc("GET /metrics", report(db))
 	mux.HandleFunc("GET /readyz", func(w http.ResponseWriter, r *http.Request) {
 		c, stop := context.WithTimeout(r.Context(), time.Second)
 		defer stop()

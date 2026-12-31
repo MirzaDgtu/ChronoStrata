@@ -13,8 +13,11 @@ import (
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"
+	"sync/atomic"
 	"time"
 )
+
+var RateErrors atomic.Uint64
 
 type Service struct {
 	v1.UnimplementedLogisticsServer
@@ -28,7 +31,7 @@ func Authorize(secret string) grpc.UnaryServerInterceptor {
 			return nil, status.Error(codes.Unauthenticated, "missing service credentials")
 		}
 		switch info.FullMethod {
-		case v1.Logistics_ConfirmHandover_FullMethodName, v1.Logistics_Quote_FullMethodName, v1.Logistics_ValidateOption_FullMethodName:
+		case v1.Logistics_GetOptionSnapshot_FullMethodName, v1.Logistics_GetPlanSnapshot_FullMethodName, v1.Logistics_ConfirmHandover_FullMethodName, v1.Logistics_Quote_FullMethodName, v1.Logistics_ValidateOption_FullMethodName:
 			return next(ctx, req)
 		default:
 			return nil, status.Error(codes.PermissionDenied, "operation denied")
@@ -63,6 +66,7 @@ func valid(o *v1.DeliveryOption, now time.Time) bool {
 func (s *Service) Quote(ctx context.Context, in *v1.QuoteRequest) (*v1.QuoteResponse, error) {
 	o, packing, err := s.calculate(ctx, in, time.Now())
 	if err != nil {
+		RateErrors.Add(1)
 		return nil, err
 	}
 	input, err := proto.Marshal(in)
@@ -83,6 +87,21 @@ func (s *Service) Quote(ctx context.Context, in *v1.QuoteRequest) (*v1.QuoteResp
 	}
 	return &v1.QuoteResponse{Options: []*v1.DeliveryOption{o}}, nil
 }
+
+// GetOptionSnapshot reads the agreed price even after expiry or a tariff change.
+func (s *Service) GetOptionSnapshot(ctx context.Context, in *v1.OptionRequest) (*v1.DeliveryOption, error) {
+	var raw []byte
+	err := s.DB.QueryRow(ctx, "select snapshot from delivery_options where id=$1", in.OptionId).Scan(&raw)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, status.Error(codes.NotFound, "option missing")
+	}
+	var option v1.DeliveryOption
+	if err != nil || proto.Unmarshal(raw, &option) != nil {
+		return nil, unavailable
+	}
+	return &option, nil
+}
+
 func (s *Service) ValidateOption(ctx context.Context, in *v1.ValidateOptionRequest) (*v1.DeliveryOption, error) {
 	var input, snapshot []byte
 	err := s.DB.QueryRow(ctx, `select d.input,d.snapshot from delivery_options d join origins o on o.id=d.origin_id where d.id=$1 and o.active`, in.OptionId).Scan(&input, &snapshot)
@@ -104,6 +123,7 @@ func (s *Service) ValidateOption(ctx context.Context, in *v1.ValidateOptionReque
 	if o.Method != "pickup" || original.Split {
 		fresh, _, err := s.calculate(ctx, &original, now)
 		if err != nil {
+			RateErrors.Add(1)
 			return nil, err
 		}
 		fresh.OptionId = o.OptionId

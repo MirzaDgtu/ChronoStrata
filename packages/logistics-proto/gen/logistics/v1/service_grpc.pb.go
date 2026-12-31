@@ -121,15 +121,19 @@ var DispatchContacts_ServiceDesc = grpc.ServiceDesc{
 }
 
 const (
-	Logistics_ConfirmHandover_FullMethodName = "/logistics.v1.Logistics/ConfirmHandover"
-	Logistics_Quote_FullMethodName           = "/logistics.v1.Logistics/Quote"
-	Logistics_ValidateOption_FullMethodName  = "/logistics.v1.Logistics/ValidateOption"
+	Logistics_GetOptionSnapshot_FullMethodName = "/logistics.v1.Logistics/GetOptionSnapshot"
+	Logistics_GetPlanSnapshot_FullMethodName   = "/logistics.v1.Logistics/GetPlanSnapshot"
+	Logistics_ConfirmHandover_FullMethodName   = "/logistics.v1.Logistics/ConfirmHandover"
+	Logistics_Quote_FullMethodName             = "/logistics.v1.Logistics/Quote"
+	Logistics_ValidateOption_FullMethodName    = "/logistics.v1.Logistics/ValidateOption"
 )
 
 // LogisticsClient is the client API for Logistics service.
 //
 // For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
 type LogisticsClient interface {
+	GetOptionSnapshot(ctx context.Context, in *OptionRequest, opts ...grpc.CallOption) (*DeliveryOption, error)
+	GetPlanSnapshot(ctx context.Context, in *PlanRequest, opts ...grpc.CallOption) (*PlanSnapshot, error)
 	ConfirmHandover(ctx context.Context, in *HandoverRequest, opts ...grpc.CallOption) (*Shipment, error)
 	Quote(ctx context.Context, in *QuoteRequest, opts ...grpc.CallOption) (*QuoteResponse, error)
 	ValidateOption(ctx context.Context, in *ValidateOptionRequest, opts ...grpc.CallOption) (*DeliveryOption, error)
@@ -141,6 +145,26 @@ type logisticsClient struct {
 
 func NewLogisticsClient(cc grpc.ClientConnInterface) LogisticsClient {
 	return &logisticsClient{cc}
+}
+
+func (c *logisticsClient) GetOptionSnapshot(ctx context.Context, in *OptionRequest, opts ...grpc.CallOption) (*DeliveryOption, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(DeliveryOption)
+	err := c.cc.Invoke(ctx, Logistics_GetOptionSnapshot_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *logisticsClient) GetPlanSnapshot(ctx context.Context, in *PlanRequest, opts ...grpc.CallOption) (*PlanSnapshot, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(PlanSnapshot)
+	err := c.cc.Invoke(ctx, Logistics_GetPlanSnapshot_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
 }
 
 func (c *logisticsClient) ConfirmHandover(ctx context.Context, in *HandoverRequest, opts ...grpc.CallOption) (*Shipment, error) {
@@ -177,6 +201,8 @@ func (c *logisticsClient) ValidateOption(ctx context.Context, in *ValidateOption
 // All implementations must embed UnimplementedLogisticsServer
 // for forward compatibility.
 type LogisticsServer interface {
+	GetOptionSnapshot(context.Context, *OptionRequest) (*DeliveryOption, error)
+	GetPlanSnapshot(context.Context, *PlanRequest) (*PlanSnapshot, error)
 	ConfirmHandover(context.Context, *HandoverRequest) (*Shipment, error)
 	Quote(context.Context, *QuoteRequest) (*QuoteResponse, error)
 	ValidateOption(context.Context, *ValidateOptionRequest) (*DeliveryOption, error)
@@ -190,6 +216,12 @@ type LogisticsServer interface {
 // pointer dereference when methods are called.
 type UnimplementedLogisticsServer struct{}
 
+func (UnimplementedLogisticsServer) GetOptionSnapshot(context.Context, *OptionRequest) (*DeliveryOption, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetOptionSnapshot not implemented")
+}
+func (UnimplementedLogisticsServer) GetPlanSnapshot(context.Context, *PlanRequest) (*PlanSnapshot, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetPlanSnapshot not implemented")
+}
 func (UnimplementedLogisticsServer) ConfirmHandover(context.Context, *HandoverRequest) (*Shipment, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method ConfirmHandover not implemented")
 }
@@ -218,6 +250,42 @@ func RegisterLogisticsServer(s grpc.ServiceRegistrar, srv LogisticsServer) {
 		t.testEmbeddedByValue()
 	}
 	s.RegisterService(&Logistics_ServiceDesc, srv)
+}
+
+func _Logistics_GetOptionSnapshot_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(OptionRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(LogisticsServer).GetOptionSnapshot(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Logistics_GetOptionSnapshot_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(LogisticsServer).GetOptionSnapshot(ctx, req.(*OptionRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Logistics_GetPlanSnapshot_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(PlanRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(LogisticsServer).GetPlanSnapshot(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Logistics_GetPlanSnapshot_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(LogisticsServer).GetPlanSnapshot(ctx, req.(*PlanRequest))
+	}
+	return interceptor(ctx, in, info, handler)
 }
 
 func _Logistics_ConfirmHandover_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
@@ -281,6 +349,14 @@ var Logistics_ServiceDesc = grpc.ServiceDesc{
 	ServiceName: "logistics.v1.Logistics",
 	HandlerType: (*LogisticsServer)(nil),
 	Methods: []grpc.MethodDesc{
+		{
+			MethodName: "GetOptionSnapshot",
+			Handler:    _Logistics_GetOptionSnapshot_Handler,
+		},
+		{
+			MethodName: "GetPlanSnapshot",
+			Handler:    _Logistics_GetPlanSnapshot_Handler,
+		},
 		{
 			MethodName: "ConfirmHandover",
 			Handler:    _Logistics_ConfirmHandover_Handler,
