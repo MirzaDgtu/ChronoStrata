@@ -62,7 +62,7 @@ func handover(r *request) (any, error) {
 		return nil, err
 	}
 	if !r.delivery.confirmed {
-		ready := state == "ready_for_pickup" && revision == in.Revision
+		ready := (state == "ready_for_pickup" || state == "ready_for_courier") && revision == in.Revision
 		replay := state == "delivered" && revision-1 == in.Revision
 		if !ready && !replay {
 			return nil, conflict

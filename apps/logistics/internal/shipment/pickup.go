@@ -47,13 +47,17 @@ func Apply(ctx context.Context, tx pgx.Tx, e *v1.Event) error {
 	if !maps.Equal(total, expected) {
 		return conflict
 	}
+	state := "ready_for_pickup"
+	if input.Method == "courier" {
+		state = "ready_for_courier"
+	}
 	for _, a := range p.Allocations {
 		_, err := tx.Exec(ctx, `insert into shipments(id,order_id,plan_id,option_id,quantities,state)
- values($1,$2,$3,$4,$5,'ready_for_pickup')`, a.ShipmentId, e.OrderId, p.PlanId, p.OptionId, a.Quantities)
+ values($1,$2,$3,$4,$5,$6)`, a.ShipmentId, e.OrderId, p.PlanId, p.OptionId, a.Quantities, state)
 		if err != nil {
 			return err
 		}
-		ready := &v1.ShipmentStatus{ShipmentId: a.ShipmentId, PlanId: p.PlanId, State: "ready_for_pickup"}
+		ready := &v1.ShipmentStatus{ShipmentId: a.ShipmentId, PlanId: p.PlanId, State: state}
 		if err := logisticsbus.Enqueue(ctx, tx, &v1.Event{OrderId: e.OrderId, AggregateId: a.ShipmentId, Revision: 1, Payload: &v1.Event_ShipmentReady{ShipmentReady: ready}}); err != nil {
 			return err
 		}
@@ -77,7 +81,7 @@ func Confirm(ctx context.Context, db *pgxpool.Pool, in *v1.HandoverRequest) (*v1
 		if actor == in.ActorId && key == in.RequestId && out.Revision-1 == in.Revision {
 			return nil
 		}
-		if out.State != "ready_for_pickup" || out.Revision != in.Revision {
+		if (out.State != "ready_for_pickup" && out.State != "ready_for_courier") || out.Revision != in.Revision {
 			return conflict
 		}
 		out.State = "delivered"

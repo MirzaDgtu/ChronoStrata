@@ -48,6 +48,9 @@ func pay(r *request) (any, error) {
 			return nil, err
 		}
 		if q.Mode == logisticsMode {
+			if q.Plan.Costs == nil || q.Total.Party < q.Plan.Costs.PartyPrice {
+				return nil, conflict
+			}
 			var ok bool
 			if err := r.row("select $1::uuid=(select id from tariff_profiles order by created_at desc,id limit 1)", q.Tariff).Scan(&ok); err != nil {
 				return nil, err

@@ -73,7 +73,7 @@ func pickupHandover(t *testing.T, s *Service, call requestFunc, guest, op, id st
 	}
 }
 func TestDeliverySelection(t *testing.T) {
-	for _, s := range []string{"delivery", "delivery-expired", "delivery-link", "delivery-tariff", "delivery-release"} {
+	for _, s := range []string{"delivery", "delivery-expired", "delivery-link", "delivery-tariff", "delivery-release", "delivery-courier", "delivery-loss"} {
 		t.Run(s, func(t *testing.T) { deliveryOrder(t, s) })
 	}
 }

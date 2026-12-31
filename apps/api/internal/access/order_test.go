@@ -66,7 +66,11 @@ func runOrder(t *testing.T, scenario string) {
 	printer := admin("printers", map[string]any{"name": "pilot", "x": 100, "y": 100, "z": 100, "nozzle": 0.4})
 	admin("profiles", map[string]any{"printerId": printer, "name": "test-pla", "material": "PLA", "nozzle": 0.4})
 	spool := admin("spools", map[string]any{"material": "PLA", "color": "black", "milligrams": 1000000})
-	tariff := admin("tariffs", map[string]any{"currency": "RUB", "pricePerKilogram": 100000, "machineHourlyRate": 10000, "laborHourlyRate": 12000, "packaging": 500, "minimumPartyPrice": 1000, "fixedPaymentFee": 0, "defectBasisPoints": 100, "marginBasisPoints": 1000, "paymentBasisPoints": 0, "taxBasisPoints": 0})
+	machineRate := 10000
+	if strings.HasPrefix(scenario, "delivery") && scenario != "delivery-loss" {
+		machineRate = 3000
+	}
+	tariff := admin("tariffs", map[string]any{"currency": "RUB", "pricePerKilogram": 100000, "machineHourlyRate": machineRate, "laborHourlyRate": 12000, "packaging": 500, "minimumPartyPrice": 1000, "fixedPaymentFee": 0, "defectBasisPoints": 100, "marginBasisPoints": 1000, "paymentBasisPoints": 0, "taxBasisPoints": 0})
 	part := uuid.NewString()
 	var version string
 	ctx := t.Context()
@@ -119,7 +123,11 @@ func runOrder(t *testing.T, scenario string) {
 		t.Setenv("DELIVERY_MODE", "legacy")
 		post("/quote-versions/"+q+"/accept", guest, map[string]any{}, 409)
 		route := "/quotes/" + q
-		options := post(route+"/delivery-options", guest, map[string]any{"method": "pickup"}, 200)
+		params := map[string]any{"method": "pickup"}
+		if scenario == "delivery-courier" {
+			params = map[string]any{"method": "courier", "deliveryAddress": "test/1"}
+		}
+		options := post(route+"/delivery-options", guest, params, 200)
 		option = options["options"].([]any)[0].(map[string]any)["optionId"].(string)
 		selectPath := route + "/delivery-selection"
 		post(selectPath, other, map[string]string{"optionId": option}, 404)
@@ -129,7 +137,11 @@ func runOrder(t *testing.T, scenario string) {
 		if selected["id"] == quote["id"] || selected["deliveryPending"] == true {
 			t.Fatal("missing new version")
 		}
-		if !reflect.DeepEqual(selected["total"], map[string]any{"partyPrice": float64(20000), "delivery": float64(0), "grandTotal": float64(20000), "currency": "RUB"}) {
+		delivery := 0
+		if scenario == "delivery-courier" {
+			delivery = 25500
+		}
+		if !reflect.DeepEqual(selected["total"], map[string]any{"partyPrice": float64(20000), "delivery": float64(delivery), "grandTotal": float64(20000 + delivery), "currency": "RUB"}) {
 			t.Fatal(selected["total"])
 		}
 	}
@@ -196,6 +208,9 @@ func runOrder(t *testing.T, scenario string) {
 		body["optionId"] = option
 		post("/checkout", guest, body, 409)
 		delete(body, "deliveryAddress")
+		if scenario == "delivery-courier" {
+			body["deliveryAddress"] = "test/1"
+		}
 	}
 	checkout, _ := json.Marshal(body)
 	if scenario == "paint" {
@@ -246,6 +261,10 @@ func runOrder(t *testing.T, scenario string) {
 		}
 		if scenario == "delivery-handover" {
 			post("/operator/shipments/"+id+"/handover", op, map[string]int{"revision": 1}, 404)
+		}
+		if scenario == "delivery-loss" {
+			post(pay, guest, map[string]any{}, 409)
+			return
 		}
 		if scenario == "delivery-release" {
 			tx, err := s.db.Begin(ctx)
@@ -402,7 +421,7 @@ func runOrder(t *testing.T, scenario string) {
 	if paid["state"] != "queued" || len(jobs) != 2 {
 		t.Fatalf("expected two beds: %v", paid)
 	}
-	if scenario == "delivery" {
+	if scenario == "delivery" || scenario == "delivery-courier" {
 		return
 	}
 	if scenario == "production" {

@@ -252,6 +252,7 @@ func createQuote(r *request) (any, error) {
 	calc := rates.input()
 	if os.Getenv("DELIVERY_MODE") == logisticsMode {
 		q.Mode = logisticsMode
+		calc.Packaging = 0
 	} else {
 		calc.Delivery = 35000
 	}

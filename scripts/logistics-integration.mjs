@@ -5,6 +5,7 @@ import { createServer } from 'node:net'
 const env = { ...process.env, LOGISTICS_DB_PASSWORD: randomBytes(16).toString('hex') }
 env.LOGISTICS_TOKEN = randomBytes(32).toString('hex')
 env.DELIVERY_MODE = 'legacy'
+env.LOGISTICS_SANDBOX = '1'
 const project = 'cs-log-' + randomBytes(4).toString('hex')
 for (const key of ['POSTGRES_PORT', 'LOGISTICS_DB_PORT', 'LOGISTICS_PORT', 'KAFKA_PORT']) {
   const server = createServer()

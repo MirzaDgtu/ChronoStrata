@@ -61,7 +61,7 @@ func valid(o *v1.DeliveryOption, now time.Time) bool {
 	return now.Unix() < o.ValidUntil && !o.ReviewRequired && o.TariffVersion == pickupTariff && o.CustomerAmount == 0
 }
 func (s *Service) Quote(ctx context.Context, in *v1.QuoteRequest) (*v1.QuoteResponse, error) {
-	o, err := offer(in, time.Now())
+	o, packing, err := s.rate(ctx, in, time.Now())
 	if err != nil {
 		return nil, err
 	}
@@ -73,8 +73,8 @@ func (s *Service) Quote(ctx context.Context, in *v1.QuoteRequest) (*v1.QuoteResp
 	if err != nil {
 		return nil, invalid
 	}
-	tag, err := s.DB.Exec(ctx, `insert into delivery_options(id,origin_id,production_quote_id,revision,input,snapshot,valid_until)
- select $1,id,$3,$4,$5,$6,$7 from origins where id=$2 and active`, o.OptionId, in.OriginId, in.ProductionQuoteId, in.Revision, input, snapshot, time.Unix(o.ValidUntil, 0))
+	tag, err := s.DB.Exec(ctx, `insert into delivery_options(id,origin_id,production_quote_id,revision,input,snapshot,valid_until,packing)
+ select $1,id,$3,$4,$5,$6,$7,$8 from origins where id=$2 and active`, o.OptionId, in.OriginId, in.ProductionQuoteId, in.Revision, input, snapshot, time.Unix(o.ValidUntil, 0), packing)
 	if err != nil {
 		return nil, unavailable
 	}
@@ -97,7 +97,21 @@ func (s *Service) ValidateOption(ctx context.Context, in *v1.ValidateOptionReque
 	if proto.Unmarshal(input, &original) != nil || proto.Unmarshal(snapshot, &o) != nil {
 		return nil, unavailable
 	}
-	if !proto.Equal(in.Input, &original) || !valid(&o, time.Now()) {
+	now := time.Now()
+	if !proto.Equal(in.Input, &original) || now.Unix() >= o.ValidUntil || o.ReviewRequired {
+		return nil, stale
+	}
+	if o.Method != "pickup" {
+		fresh, _, err := s.rate(ctx, &original, now)
+		if err != nil {
+			return nil, err
+		}
+		fresh.OptionId = o.OptionId
+		fresh.ValidUntil = o.ValidUntil
+		if !proto.Equal(fresh, &o) {
+			return nil, stale
+		}
+	} else if !valid(&o, now) {
 		return nil, stale
 	}
 	return &o, nil
