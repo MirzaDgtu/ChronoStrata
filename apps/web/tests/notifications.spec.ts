@@ -35,6 +35,13 @@ for (const theme of ["dark", "light"])
           publicKey: "",
           items: [
             {
+              id: "41",
+              topic: "delivered",
+              targetId: "completed",
+              read: true,
+              createdAt: "2026-12-25T10:00:00Z",
+            },
+            {
               id: "42",
               topic: "delay",
               targetId: "example",
@@ -50,6 +57,10 @@ for (const theme of ["dark", "light"])
     await expect(page.getByText("История уведомлений")).toBeVisible({
       timeout: 10000,
     });
+    await expect(
+      page.getByRole("link", { name: /Заказ вручён/ }),
+    ).toHaveAttribute("href", "/orders/completed");
+    await expect(page.getByRole("checkbox")).toHaveCount(18);
     const mail = page.getByRole("checkbox", { name: "Заказ оплачен, Почта" });
     await mail.uncheck();
     await page.getByRole("button", { name: "Сохранить настройки" }).click();

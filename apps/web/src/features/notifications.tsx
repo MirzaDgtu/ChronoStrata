@@ -121,7 +121,9 @@ function History({ initial }: { initial: Snapshot }) {
             }}
           >
             <span>
-              <strong>{names[n.topic]}</strong>
+              <strong>
+                {n.topic === "delivered" ? "Заказ вручён" : names[n.topic]}
+              </strong>
               {!n.read && <small>Новое</small>}
               {n.shipAt && (
                 <span>
