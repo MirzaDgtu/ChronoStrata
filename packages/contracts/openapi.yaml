@@ -491,7 +491,7 @@ components:
       required: [shipmentId, state, revision, quantities]
       properties:
         shipmentId: { $ref: '#/components/schemas/Id' }
-        state: { type: string, enum: [pending, ready_for_pickup, ready_for_courier, delivered] }
+        state: { type: string, enum: [pending, ready_for_pickup, ready_for_courier, dispatch_pending, delivered] }
         revision: { type: integer }
         quantities: { type: object, additionalProperties: { type: integer } }
     Order:
@@ -1630,7 +1630,7 @@ paths:
         required: true
         content:
           application/json:
-            schema: { type: object, required: [method], properties: { method: { type: string, enum: [pickup, courier] }, deliveryAddress: { type: string } } }
+            schema: { type: object, required: [method], properties: { method: { type: string, enum: [pickup, courier, sandbox] }, deliveryAddress: { type: string } } }
       responses:
         '200':
           description: Success

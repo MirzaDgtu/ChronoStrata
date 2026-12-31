@@ -45,6 +45,11 @@ func Run(worker bool) error {
 	}
 	defer db.Close()
 	if worker {
+		if os.Getenv("LOGISTICS_SANDBOX") == "1" && os.Getenv("DISPATCH_CONTACTS_TARGET") != "" {
+			dispatchDone := make(chan struct{})
+			go func() { defer close(dispatchDone); shipment.Poll(ctx, db) }()
+			defer func() { cancel(); <-dispatchDone }()
+		}
 		done := make(chan struct{})
 		go func() { defer close(done); defer cancel(); logisticsbus.Run(ctx, db, shipment.Apply) }()
 		defer func() { cancel(); <-done }()

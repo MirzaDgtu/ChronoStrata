@@ -19,6 +19,108 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
+	DispatchContacts_GetDispatchDetails_FullMethodName = "/logistics.v1.DispatchContacts/GetDispatchDetails"
+)
+
+// DispatchContactsClient is the client API for DispatchContacts service.
+//
+// For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
+type DispatchContactsClient interface {
+	GetDispatchDetails(ctx context.Context, in *DetailsRequest, opts ...grpc.CallOption) (*DispatchDetails, error)
+}
+
+type dispatchContactsClient struct {
+	cc grpc.ClientConnInterface
+}
+
+func NewDispatchContactsClient(cc grpc.ClientConnInterface) DispatchContactsClient {
+	return &dispatchContactsClient{cc}
+}
+
+func (c *dispatchContactsClient) GetDispatchDetails(ctx context.Context, in *DetailsRequest, opts ...grpc.CallOption) (*DispatchDetails, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(DispatchDetails)
+	err := c.cc.Invoke(ctx, DispatchContacts_GetDispatchDetails_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// DispatchContactsServer is the server API for DispatchContacts service.
+// All implementations must embed UnimplementedDispatchContactsServer
+// for forward compatibility.
+type DispatchContactsServer interface {
+	GetDispatchDetails(context.Context, *DetailsRequest) (*DispatchDetails, error)
+	mustEmbedUnimplementedDispatchContactsServer()
+}
+
+// UnimplementedDispatchContactsServer must be embedded to have
+// forward compatible implementations.
+//
+// NOTE: this should be embedded by value instead of pointer to avoid a nil
+// pointer dereference when methods are called.
+type UnimplementedDispatchContactsServer struct{}
+
+func (UnimplementedDispatchContactsServer) GetDispatchDetails(context.Context, *DetailsRequest) (*DispatchDetails, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetDispatchDetails not implemented")
+}
+func (UnimplementedDispatchContactsServer) mustEmbedUnimplementedDispatchContactsServer() {}
+func (UnimplementedDispatchContactsServer) testEmbeddedByValue()                          {}
+
+// UnsafeDispatchContactsServer may be embedded to opt out of forward compatibility for this service.
+// Use of this interface is not recommended, as added methods to DispatchContactsServer will
+// result in compilation errors.
+type UnsafeDispatchContactsServer interface {
+	mustEmbedUnimplementedDispatchContactsServer()
+}
+
+func RegisterDispatchContactsServer(s grpc.ServiceRegistrar, srv DispatchContactsServer) {
+	// If the following call pancis, it indicates UnimplementedDispatchContactsServer was
+	// embedded by pointer and is nil.  This will cause panics if an
+	// unimplemented method is ever invoked, so we test this at initialization
+	// time to prevent it from happening at runtime later due to I/O.
+	if t, ok := srv.(interface{ testEmbeddedByValue() }); ok {
+		t.testEmbeddedByValue()
+	}
+	s.RegisterService(&DispatchContacts_ServiceDesc, srv)
+}
+
+func _DispatchContacts_GetDispatchDetails_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(DetailsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(DispatchContactsServer).GetDispatchDetails(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: DispatchContacts_GetDispatchDetails_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(DispatchContactsServer).GetDispatchDetails(ctx, req.(*DetailsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+// DispatchContacts_ServiceDesc is the grpc.ServiceDesc for DispatchContacts service.
+// It's only intended for direct use with grpc.RegisterService,
+// and not to be introspected or modified (even as a copy)
+var DispatchContacts_ServiceDesc = grpc.ServiceDesc{
+	ServiceName: "logistics.v1.DispatchContacts",
+	HandlerType: (*DispatchContactsServer)(nil),
+	Methods: []grpc.MethodDesc{
+		{
+			MethodName: "GetDispatchDetails",
+			Handler:    _DispatchContacts_GetDispatchDetails_Handler,
+		},
+	},
+	Streams:  []grpc.StreamDesc{},
+	Metadata: "logistics/v1/service.proto",
+}
+
+const (
 	Logistics_ConfirmHandover_FullMethodName = "/logistics.v1.Logistics/ConfirmHandover"
 	Logistics_Quote_FullMethodName           = "/logistics.v1.Logistics/Quote"
 	Logistics_ValidateOption_FullMethodName  = "/logistics.v1.Logistics/ValidateOption"

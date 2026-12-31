@@ -48,6 +48,9 @@ func Apply(ctx context.Context, tx pgx.Tx, e *v1.Event) error {
 		return conflict
 	}
 	state := "ready_for_pickup"
+	if input.Method == "sandbox" {
+		state = "dispatch_pending"
+	}
 	if input.Method == "courier" {
 		state = "ready_for_courier"
 	}

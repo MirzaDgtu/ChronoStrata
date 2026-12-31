@@ -3,8 +3,12 @@ package main
 import (
 	"context"
 	"errors"
+	"github.com/MirzaDgtu/ChronoStrata/internal/logistics"
 	"github.com/MirzaDgtu/ChronoStrata/internal/logisticsbus"
+	v1 "github.com/MirzaDgtu/ChronoStrata/packages/logistics-proto/gen/logistics/v1"
+	"google.golang.org/grpc"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -46,6 +50,25 @@ func run(logger *slog.Logger) error {
 		return err
 	}
 	defer stopWorker()
+	if addr := os.Getenv("DISPATCH_CONTACTS_ADDR"); addr != "" {
+		secret := os.Getenv("DISPATCH_CONTACTS_TOKEN")
+		if len(secret) < 32 {
+			return errors.New("missing contacts token")
+		}
+		l, err := net.Listen("tcp", addr)
+		if err != nil {
+			return err
+		}
+		rpc := grpc.NewServer()
+		v1.RegisterDispatchContactsServer(rpc, &logistics.Contacts{Pool: pool, Secret: secret})
+		defer rpc.Stop()
+		go func() {
+			if err := rpc.Serve(l); err != nil {
+				logger.Error("contacts unavailable")
+				stop()
+			}
+		}()
+	}
 	cleanup, cancelCleanup := context.WithCancel(ctx)
 	if os.Getenv("KAFKA_BROKERS") != "" {
 		eventsDone := make(chan struct{})

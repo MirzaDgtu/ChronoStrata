@@ -24,7 +24,7 @@ func (s *Service) rate(ctx context.Context, in *v1.QuoteRequest, now time.Time) 
 		o, err := offer(in, now)
 		return o, nil, err
 	}
-	if in.Method != "courier" || os.Getenv("LOGISTICS_SANDBOX") != "1" || in.Carrier != "" || in.PointId != "" || in.ReadyAt < 1 || in.Revision < 1 || in.ProductionQuoteId == "" {
+	if (in.Method != "courier" && in.Method != "sandbox") || os.Getenv("LOGISTICS_SANDBOX") != "1" || in.Carrier != "" || in.PointId != "" || in.ReadyAt < 1 || in.Revision < 1 || in.ProductionQuoteId == "" {
 		return nil, nil, invalid
 	}
 	var cfg profile
@@ -41,6 +41,9 @@ func (s *Service) rate(ctx context.Context, in *v1.QuoteRequest, now time.Time) 
 		return nil, nil, invalid
 	}
 	o := &v1.DeliveryOption{OptionId: rand.Text(), Method: in.Method, Carrier: "own", Channel: "sandbox", Currency: "RUB", TariffVersion: version, ValidUntil: now.Add(15 * time.Minute).Unix(), DeliveryFrom: from.Unix(), DeliveryTo: to.Unix()}
+	if in.Method == "sandbox" {
+		o.Carrier = "simulator"
+	}
 	var items []packaging.Item
 	for _, p := range in.Items {
 		if p.GetPartId() == "" || p.Grams > 1e7 {

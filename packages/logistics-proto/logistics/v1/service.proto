@@ -2,6 +2,11 @@ syntax = "proto3";
 package logistics.v1;
 option go_package = "github.com/MirzaDgtu/ChronoStrata/packages/logistics-proto/gen/logistics/v1;v1";
 
+service DispatchContacts {
+ rpc GetDispatchDetails(DetailsRequest) returns (DispatchDetails);
+}
+message DetailsRequest { string shipment_id=1; }
+message DispatchDetails { string recipient=1; string address=2; }
 service Logistics {
  rpc ConfirmHandover(HandoverRequest) returns (Shipment);
  rpc Quote(QuoteRequest) returns (QuoteResponse);

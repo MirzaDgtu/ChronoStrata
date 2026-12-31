@@ -1821,7 +1821,7 @@ export interface components {
         OrderShipment: {
             shipmentId: components["schemas"]["Id"];
             /** @enum {string} */
-            state: "pending" | "ready_for_pickup" | "ready_for_courier" | "delivered";
+            state: "pending" | "ready_for_pickup" | "ready_for_courier" | "dispatch_pending" | "delivered";
             revision: number;
             quantities: {
                 [key: string]: number;
@@ -3286,7 +3286,7 @@ export interface operations {
             content: {
                 "application/json": {
                     /** @enum {string} */
-                    method: "pickup" | "courier";
+                    method: "pickup" | "courier" | "sandbox";
                     deliveryAddress?: string;
                 };
             };
