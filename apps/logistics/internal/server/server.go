@@ -2,8 +2,11 @@ package server
 
 import (
 	"context"
+	"errors"
+	"github.com/MirzaDgtu/ChronoStrata/apps/logistics/internal/logisticsbus"
 	"github.com/MirzaDgtu/ChronoStrata/apps/logistics/internal/postgres"
 	"github.com/MirzaDgtu/ChronoStrata/apps/logistics/internal/quote"
+	"github.com/MirzaDgtu/ChronoStrata/apps/logistics/internal/shipment"
 	v1 "github.com/MirzaDgtu/ChronoStrata/packages/logistics-proto/gen/logistics/v1"
 	"google.golang.org/grpc"
 	"log/slog"
@@ -16,7 +19,24 @@ import (
 	"time"
 )
 
+type rpcService struct{ *quote.Service }
+
+func (s *rpcService) ConfirmHandover(ctx context.Context, req *v1.HandoverRequest) (*v1.Shipment, error) {
+	return shipment.Confirm(ctx, s.DB, req)
+}
+func configured(worker bool) bool {
+	if len(os.Getenv("LOGISTICS_TOKEN")) < 32 {
+		return false
+	}
+	if worker {
+		return os.Getenv("KAFKA_BROKERS") != ""
+	}
+	return os.Getenv("LOGISTICS_GRPC_ADDR") != ""
+}
 func Run(worker bool) error {
+	if !configured(worker) {
+		return errors.New("missing logistics configuration")
+	}
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
 	db, err := postgres.Open(ctx)
@@ -24,13 +44,17 @@ func Run(worker bool) error {
 		return err
 	}
 	defer db.Close()
-	if !worker {
+	if worker {
+		done := make(chan struct{})
+		go func() { defer close(done); defer cancel(); logisticsbus.Run(ctx, db, shipment.Apply) }()
+		defer func() { cancel(); <-done }()
+	} else {
 		listener, err := net.Listen("tcp", os.Getenv("LOGISTICS_GRPC_ADDR"))
 		if err != nil {
 			return err
 		}
 		rpc := grpc.NewServer(grpc.UnaryInterceptor(quote.Authorize(os.Getenv("LOGISTICS_TOKEN"))))
-		v1.RegisterLogisticsServer(rpc, &quote.Service{DB: db})
+		v1.RegisterLogisticsServer(rpc, &rpcService{&quote.Service{DB: db}})
 		defer rpc.Stop()
 		go func() {
 			if err := rpc.Serve(listener); err != nil {

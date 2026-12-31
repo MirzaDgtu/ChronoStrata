@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"github.com/MirzaDgtu/ChronoStrata/internal/logisticsbus"
 	"log/slog"
 	"net/http"
 	"os"
@@ -46,6 +47,11 @@ func run(logger *slog.Logger) error {
 	}
 	defer stopWorker()
 	cleanup, cancelCleanup := context.WithCancel(ctx)
+	if os.Getenv("KAFKA_BROKERS") != "" {
+		eventsDone := make(chan struct{})
+		go func() { defer close(eventsDone); logisticsbus.Run(cleanup, pool, shop.ApplyShipment) }()
+		defer func() { cancelCleanup(); <-eventsDone }()
+	}
 	go service.RunMail(cleanup, logger)
 	mailDone := make(chan struct{})
 	go func() { defer close(mailDone); shop.Run(cleanup, pool, logger) }()

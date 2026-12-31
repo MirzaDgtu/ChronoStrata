@@ -44,6 +44,7 @@ var transitionRules = map[transitionKey]transitionRule{
 	{KindOrder, OrderQueued, OrderManualReview}:                {actors: system()},
 	{KindOrder, OrderInProduction, OrderQualityControl}:        {actors: operators()},
 	{KindOrder, OrderQualityControl, OrderReadyToShip}:         {actors: operators()},
+	{KindOrder, OrderReadyToShip, OrderCompleted}:              {actors: system()},
 	{KindOrder, OrderReadyToShip, OrderShipped}:                {actors: operators()},
 	{KindOrder, OrderShipped, OrderCompleted}:                  {actors: operatorsAndProviders()},
 	{KindOrder, OrderManualReview, OrderQueued}:                {actors: operators()},

@@ -1,0 +1,6 @@
+# Separate small subnets for isolated drills that keep their volumes.
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: ${DRILL_SUBNET:?set an unused private subnet for the test project}

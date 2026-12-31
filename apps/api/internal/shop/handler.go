@@ -54,6 +54,7 @@ func Routes() []Route {
 		{"/checkout", "guest", 201, checkout},
 		{"/orders/{id}", "guest", 200, readOrder},
 		{"/orders", "guest", 200, listOrders},
+		{"/operator/shipments/{id}/handover", "staff", 202, handover},
 		{"/operator/shipments/{id}/delivered", "staff", 200, delivered},
 		{"/operator/orders/{id}", "staff", 200, readOrder},
 		{"/orders/{id}/cancel", "guest", 200, cancel},
@@ -85,6 +86,7 @@ func (op Route) Method() string {
 
 type object = map[string]any
 type request struct {
+	key                          string
 	delivery                     deliveryCall
 	ctx                          context.Context
 	tx                           pgx.Tx
@@ -183,6 +185,7 @@ func (op Route) Execute(pool *pgxpool.Pool, req *http.Request, user, role string
 			}
 			scope := op.Path + ":" + r.id
 			key := hash([]byte(req.Header.Get("Idempotency-Key")))
+			r.key = key
 			tag, err := tx.Exec(r.ctx, `INSERT INTO idempotency_records(scope,actor,key,request_hash)
  VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING`, scope, user, key, hash(body))
 			if err != nil {

@@ -58,6 +58,13 @@ func pay(r *request) (any, error) {
 			if _, err := checkOption(r, q, q.OptionID); err != nil {
 				return nil, err
 			}
+			if err := r.row(`select exists(select from reservations where id=$1 and quote_id=$2 and state='active'
+ and expires_at>clock_timestamp() for update)`, q.Reservation, q.ID).Scan(&ok); err != nil {
+				return nil, err
+			}
+			if !ok || !q.Expires.After(time.Now()) {
+				return nil, conflict
+			}
 		}
 		if err = r.exec("UPDATE sandbox_charges SET paid=true WHERE payment_id=$1", o.Payment); err != nil {
 			return nil, err

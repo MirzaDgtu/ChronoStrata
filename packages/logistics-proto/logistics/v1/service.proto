@@ -3,8 +3,20 @@ package logistics.v1;
 option go_package = "github.com/MirzaDgtu/ChronoStrata/packages/logistics-proto/gen/logistics/v1;v1";
 
 service Logistics {
+ rpc ConfirmHandover(HandoverRequest) returns (Shipment);
  rpc Quote(QuoteRequest) returns (QuoteResponse);
  rpc ValidateOption(ValidateOptionRequest) returns (DeliveryOption);
+}
+message HandoverRequest {
+ string shipment_id=1;
+ string actor_id=2;
+ string request_id=3;
+ int64 revision=4;
+}
+message Shipment {
+ string shipment_id=1;
+ string state=2;
+ int64 revision=3;
 }
 message Item {
  string part_id=1;

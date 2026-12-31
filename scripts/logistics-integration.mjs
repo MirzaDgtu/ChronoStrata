@@ -13,7 +13,8 @@ for (const key of ['POSTGRES_PORT', 'LOGISTICS_DB_PORT', 'LOGISTICS_PORT', 'KAFK
   await new Promise(resolve => server.close(resolve))
 }
 const run = (file, ...args) => execFileSync(file, args, { env, stdio: 'inherit' })
-const compose = (...args) => run('docker', 'compose', '-p', project, '--profile', 'logistics', ...args)
+env.DRILL_SUBNET = '10.' + randomBytes(1)[0] + '.' + randomBytes(1)[0] + '.0/28'
+const compose = (...args) => run('docker', 'compose', '-f', 'docker-compose.yml', '-f', 'scripts/test-network.yml', '-p', project, '--profile', 'logistics', ...args)
 env.TEST_LOGISTICS_DATABASE_URL = 'postgres://logistics:' + env.LOGISTICS_DB_PASSWORD + '@127.0.0.1:' + env.LOGISTICS_DB_PORT + '/logistics?sslmode=disable'
 env.TEST_API_AS_LOGISTICS = env.TEST_LOGISTICS_DATABASE_URL.replace(env.LOGISTICS_DB_PORT + '/logistics', env.POSTGRES_PORT + '/chronostrata')
 env.TEST_DATABASE_URL = 'postgres://chronostrata:chronostrata@127.0.0.1:' + env.POSTGRES_PORT + '/chronostrata?sslmode=disable'
@@ -23,6 +24,7 @@ env.DATABASE_URL = env.TEST_DATABASE_URL
 try {
   compose('build', 'logistics-migrate')
   compose('up', '-d', '--wait', 'postgres', 'logistics-api', 'logistics-worker')
+  compose('stop','logistics-worker')
   compose('restart', 'logistics-db')
   compose('up', '-d', '--wait', 'logistics-db')
   run('go', '-C', 'apps/api', 'run', './cmd/migrate')
@@ -30,7 +32,8 @@ try {
   compose('restart', 'kafka')
   compose('up', '-d', '--wait', 'kafka')
   run('go', '-C', 'apps/api', 'test', '-v', '-count=1', './internal/logisticsbus')
-  run('go','-C','apps/api','test','-v','-count=1','./internal/access','-run','TestOrderLifecycle|TestDeliverySelection|TestLatePaymentAfterExpiry')
+  compose('up','-d','--wait','logistics-worker')
+  run('go','-C','apps/api','test','-v','-count=1','./internal/access','-run','TestPickupHandover|TestOrderLifecycle|TestDeliverySelection|TestLatePaymentAfterExpiry')
 } finally {
   compose('stop')
 }

@@ -33,6 +33,7 @@ services:
     environment:
       DELIVERY_MODE: ${DELIVERY_MODE:-legacy}
       LOGISTICS_TARGET: logistics-api:9090
+      KAFKA_BROKERS: ${KAFKA_BROKERS:-}
       LOGISTICS_TOKEN: ${LOGISTICS_TOKEN:-}
       DATABASE_URL: postgres://chronostrata:chronostrata@postgres:5432/chronostrata?sslmode=disable
       S3_ENDPOINT: s3:9000

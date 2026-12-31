@@ -28,7 +28,7 @@ func Authorize(secret string) grpc.UnaryServerInterceptor {
 			return nil, status.Error(codes.Unauthenticated, "missing service credentials")
 		}
 		switch info.FullMethod {
-		case v1.Logistics_Quote_FullMethodName, v1.Logistics_ValidateOption_FullMethodName:
+		case v1.Logistics_ConfirmHandover_FullMethodName, v1.Logistics_Quote_FullMethodName, v1.Logistics_ValidateOption_FullMethodName:
 			return next(ctx, req)
 		default:
 			return nil, status.Error(codes.PermissionDenied, "operation denied")
@@ -52,10 +52,13 @@ func offer(in *v1.QuoteRequest, now time.Time) (*v1.DeliveryOption, error) {
 	if in.Method != "pickup" || in.Destination != "" || in.PointId != "" || in.Carrier != "" {
 		return nil, invalid
 	}
-	return &v1.DeliveryOption{OptionId: rand.Text(), Method: "pickup", Channel: "workshop", Carrier: "own", TariffVersion: "pickup-test-v1", Currency: "RUB", ValidUntil: now.Add(15 * time.Minute).Unix(), DeliveryFrom: in.ReadyAt, DeliveryTo: in.ReadyAt}, nil
+	return &v1.DeliveryOption{OptionId: rand.Text(), Method: "pickup", Channel: "workshop", Carrier: "own", TariffVersion: pickupTariff, Currency: "RUB", ValidUntil: now.Add(15 * time.Minute).Unix(), DeliveryFrom: in.ReadyAt, DeliveryTo: in.ReadyAt}, nil
 }
+
+const pickupTariff = "pickup-test-v1"
+
 func valid(o *v1.DeliveryOption, now time.Time) bool {
-	return now.Unix() < o.ValidUntil && !o.ReviewRequired
+	return now.Unix() < o.ValidUntil && !o.ReviewRequired && o.TariffVersion == pickupTariff && o.CustomerAmount == 0
 }
 func (s *Service) Quote(ctx context.Context, in *v1.QuoteRequest) (*v1.QuoteResponse, error) {
 	o, err := offer(in, time.Now())

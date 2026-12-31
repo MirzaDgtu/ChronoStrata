@@ -657,6 +657,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/operator/shipments/{id}/handover": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Confirm workshop handover and await the delivery event
+         * @description Confirm workshop handover and await the delivery event. Conflicts require refreshing the current version.
+         */
+        post: operations["confirmHandover"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/quotes/{id}": {
         parameters: {
             query?: never;
@@ -1448,7 +1468,7 @@ export interface components {
             items: {
                 id: string;
                 /** @enum {string} */
-                topic: "offer" | "paid" | "printing" | "ready" | "tracking" | "delay";
+                topic: "offer" | "paid" | "printing" | "ready" | "tracking" | "delay" | "delivered";
                 targetId: components["schemas"]["Id"];
                 /** Format: date-time */
                 createdAt: string;
@@ -1798,6 +1818,15 @@ export interface components {
             quoteVersionId: components["schemas"]["Id"];
             deliveryAddress?: components["schemas"]["Text"];
         } | unknown | unknown;
+        OrderShipment: {
+            shipmentId: components["schemas"]["Id"];
+            /** @enum {string} */
+            state: "pending" | "ready_for_pickup" | "delivered";
+            revision: number;
+            quantities: {
+                [key: string]: number;
+            };
+        };
         Order: {
             shipmentId?: string;
             paymentId: components["schemas"]["Id"];
@@ -1808,6 +1837,8 @@ export interface components {
             trackingNumber?: components["schemas"]["Text"];
             carrier?: components["schemas"]["Text"];
             recipient: components["schemas"]["Text"];
+            shipments?: components["schemas"]["OrderShipment"][];
+            fulfillmentState?: string;
             /** @description Empty for workshop pickup. */
             deliveryAddress: string;
             email: components["schemas"]["Text"];
@@ -3308,6 +3339,49 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Offer"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
+        };
+    };
+    confirmHandover: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    revision: number;
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: string;
+                        /** @enum {string} */
+                        state: "pending_confirmation";
+                    };
                 };
             };
             400: components["responses"]["Problem"];

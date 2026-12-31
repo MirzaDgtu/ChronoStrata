@@ -40,6 +40,9 @@ func notify(r *request, topic, email string, data object) error {
 		settings = DefaultSettings()
 	}
 	channels := settings[topic]
+	if topic == "delivered" {
+		channels = settings["ready"]
+	}
 	var event string
 	if err = r.row(`INSERT INTO notification_events(owner_id,topic,target_id,ship_at,channels)
  VALUES($1,$2,$3,$4,$5) RETURNING id::text`, owner, topic, target, data["shipAt"], channels).Scan(&event); err != nil {

@@ -71,7 +71,7 @@ components:
             required: [id, topic, targetId, createdAt, read]
             properties:
               id: { type: string }
-              topic: { type: string, enum: [offer, paid, printing, ready, tracking, delay] }
+              topic: { type: string, enum: [offer, paid, printing, ready, tracking, delay, delivered] }
               targetId: { $ref: '#/components/schemas/Id' }
               createdAt: { type: string, format: date-time }
               shipAt: { type: string, format: date-time }
@@ -486,6 +486,14 @@ components:
         confirmedTotal: { $ref: '#/components/schemas/Total' }
         quoteVersionId: { $ref: '#/components/schemas/Id' }
         deliveryAddress: { $ref: '#/components/schemas/Text' }
+    OrderShipment:
+      type: object
+      required: [shipmentId, state, revision, quantities]
+      properties:
+        shipmentId: { $ref: '#/components/schemas/Id' }
+        state: { type: string, enum: [pending, ready_for_pickup, delivered] }
+        revision: { type: integer }
+        quantities: { type: object, additionalProperties: { type: integer } }
     Order:
       type: object
       required: [id, state, quoteVersionId, total, paymentId, paymentState, shipAt, history, email, deliveryAddress, recipient]
@@ -499,6 +507,8 @@ components:
         trackingNumber: { $ref: '#/components/schemas/Text' }
         carrier: { $ref: '#/components/schemas/Text' }
         recipient: { $ref: '#/components/schemas/Text' }
+        shipments: { type: array, items: { $ref: '#/components/schemas/OrderShipment' } }
+        fulfillmentState: { type: string }
         deliveryAddress: { type: string, description: Empty for workshop pickup. }
         email: { $ref: '#/components/schemas/Text' }
         jobs: { type: array, items: { $ref: '#/components/schemas/Job' } }
@@ -1656,6 +1666,35 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Offer' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
+        '500': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Problem' }
+  /operator/shipments/{id}/handover:
+    post:
+      operationId: confirmHandover
+      summary: Confirm workshop handover and await the delivery event
+      description: Confirm workshop handover and await the delivery event. Conflicts require refreshing the current version.
+      security: [{ Staff: [] }]
+      parameters:
+        - $ref: '#/components/parameters/Id'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [revision], properties: { revision: { type: integer, minimum: 1 } } }
+      responses:
+        '202':
+          description: Success
+          content:
+            application/json:
+              schema: { type: object, required: [id, state], properties: { id: { type: string }, state: { type: string, enum: [pending_confirmation] } } }
         '400': { $ref: '#/components/responses/Problem' }
         '401': { $ref: '#/components/responses/Problem' }
         '403': { $ref: '#/components/responses/Problem' }

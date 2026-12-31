@@ -19,8 +19,14 @@ func TestPickupQuote(t *testing.T) {
 		t.Fatalf("%v %v", o, err)
 	}
 }
+func TestChangedPickupRate(t *testing.T) {
+	o := &v1.DeliveryOption{ValidUntil: 12, Method: "pickup", TariffVersion: "old"}
+	if valid(o, time.Unix(10, 0)) {
+		t.Fatal("stale tariff accepted")
+	}
+}
 func TestExpiredOption(t *testing.T) {
-	if valid(&v1.DeliveryOption{ValidUntil: 12}, time.Unix(12, 0)) {
+	if valid(&v1.DeliveryOption{ValidUntil: 12, TariffVersion: pickupTariff}, time.Unix(12, 0)) {
 		t.Fatal("expired option accepted")
 	}
 }

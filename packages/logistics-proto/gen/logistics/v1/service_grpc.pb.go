@@ -19,14 +19,16 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	Logistics_Quote_FullMethodName          = "/logistics.v1.Logistics/Quote"
-	Logistics_ValidateOption_FullMethodName = "/logistics.v1.Logistics/ValidateOption"
+	Logistics_ConfirmHandover_FullMethodName = "/logistics.v1.Logistics/ConfirmHandover"
+	Logistics_Quote_FullMethodName           = "/logistics.v1.Logistics/Quote"
+	Logistics_ValidateOption_FullMethodName  = "/logistics.v1.Logistics/ValidateOption"
 )
 
 // LogisticsClient is the client API for Logistics service.
 //
 // For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
 type LogisticsClient interface {
+	ConfirmHandover(ctx context.Context, in *HandoverRequest, opts ...grpc.CallOption) (*Shipment, error)
 	Quote(ctx context.Context, in *QuoteRequest, opts ...grpc.CallOption) (*QuoteResponse, error)
 	ValidateOption(ctx context.Context, in *ValidateOptionRequest, opts ...grpc.CallOption) (*DeliveryOption, error)
 }
@@ -37,6 +39,16 @@ type logisticsClient struct {
 
 func NewLogisticsClient(cc grpc.ClientConnInterface) LogisticsClient {
 	return &logisticsClient{cc}
+}
+
+func (c *logisticsClient) ConfirmHandover(ctx context.Context, in *HandoverRequest, opts ...grpc.CallOption) (*Shipment, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(Shipment)
+	err := c.cc.Invoke(ctx, Logistics_ConfirmHandover_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
 }
 
 func (c *logisticsClient) Quote(ctx context.Context, in *QuoteRequest, opts ...grpc.CallOption) (*QuoteResponse, error) {
@@ -63,6 +75,7 @@ func (c *logisticsClient) ValidateOption(ctx context.Context, in *ValidateOption
 // All implementations must embed UnimplementedLogisticsServer
 // for forward compatibility.
 type LogisticsServer interface {
+	ConfirmHandover(context.Context, *HandoverRequest) (*Shipment, error)
 	Quote(context.Context, *QuoteRequest) (*QuoteResponse, error)
 	ValidateOption(context.Context, *ValidateOptionRequest) (*DeliveryOption, error)
 	mustEmbedUnimplementedLogisticsServer()
@@ -75,6 +88,9 @@ type LogisticsServer interface {
 // pointer dereference when methods are called.
 type UnimplementedLogisticsServer struct{}
 
+func (UnimplementedLogisticsServer) ConfirmHandover(context.Context, *HandoverRequest) (*Shipment, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ConfirmHandover not implemented")
+}
 func (UnimplementedLogisticsServer) Quote(context.Context, *QuoteRequest) (*QuoteResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method Quote not implemented")
 }
@@ -100,6 +116,24 @@ func RegisterLogisticsServer(s grpc.ServiceRegistrar, srv LogisticsServer) {
 		t.testEmbeddedByValue()
 	}
 	s.RegisterService(&Logistics_ServiceDesc, srv)
+}
+
+func _Logistics_ConfirmHandover_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(HandoverRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(LogisticsServer).ConfirmHandover(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Logistics_ConfirmHandover_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(LogisticsServer).ConfirmHandover(ctx, req.(*HandoverRequest))
+	}
+	return interceptor(ctx, in, info, handler)
 }
 
 func _Logistics_Quote_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
@@ -145,6 +179,10 @@ var Logistics_ServiceDesc = grpc.ServiceDesc{
 	ServiceName: "logistics.v1.Logistics",
 	HandlerType: (*LogisticsServer)(nil),
 	Methods: []grpc.MethodDesc{
+		{
+			MethodName: "ConfirmHandover",
+			Handler:    _Logistics_ConfirmHandover_Handler,
+		},
 		{
 			MethodName: "Quote",
 			Handler:    _Logistics_Quote_Handler,

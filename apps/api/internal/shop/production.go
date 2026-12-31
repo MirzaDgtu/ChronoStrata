@@ -202,6 +202,9 @@ func quality(r *request) (any, error) {
 	if err = r.exec("UPDATE orders SET state='ready_to_ship' WHERE id=$1", o.ID); err != nil {
 		return nil, err
 	}
+	if err := requestFulfillment(r, o); err != nil {
+		return nil, err
+	}
 	if err = notify(r, "ready", o.Email, object{"orderId": o.ID}); err != nil {
 		return nil, err
 	}
@@ -217,7 +220,7 @@ func ship(r *request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	if o.State != "ready_to_ship" {
+	if o.State != "ready_to_ship" || o.Logistics {
 		return nil, conflict
 	}
 	var id, state string
@@ -238,7 +241,7 @@ func track(r *request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	if o.State != "ready_to_ship" {
+	if o.State != "ready_to_ship" || o.Logistics {
 		return nil, conflict
 	}
 	if err = r.exec("UPDATE shipments SET state='in_transit',provider=$2,tracking_number=$3 WHERE id=$1", r.id, in.Carrier, in.TrackingNumber); err != nil {

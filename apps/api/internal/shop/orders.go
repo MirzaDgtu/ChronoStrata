@@ -9,6 +9,9 @@ import (
 )
 
 type order struct {
+	Logistics    bool            `json:"-"`
+	Shipments    json.RawMessage `json:"shipments,omitempty"`
+	Fulfillment  string          `json:"fulfillmentState,omitempty"`
 	Shipment     string          `json:"shipmentId,omitempty"`
 	PaymentURL   string          `json:"paymentUrl,omitempty"`
 	ID           string          `json:"id"`
@@ -30,7 +33,7 @@ type order struct {
 
 func loadOrder(r *request, id string) (order, error) {
 	var o order
-	err := r.row(`SELECT o.id,o.quote_id,o.state,o.currency,o.party_price,o.delivery_price,o.grand_total,
+	err := r.row(`SELECT o.delivery_snapshot is not null,o.id,o.quote_id,o.state,o.currency,o.party_price,o.delivery_price,o.grand_total,
  p.id,p.state,c.refunded,o.promised_at,coalesce(s.tracking_number,''),coalesce(s.provider,''),coalesce(s.id::text,''),
  o.recipient,o.address,q.input_snapshot->>'email',
  (SELECT coalesce(jsonb_agg(jsonb_build_object('state',to_state,'at',created_at) ORDER BY created_at),'[]')
@@ -43,7 +46,11 @@ func loadOrder(r *request, id string) (order, error) {
  FROM orders o JOIN quotes q ON q.id=o.quote_id JOIN model_versions v ON v.id=q.model_version_id
  JOIN model_files f ON f.id=v.model_file_id JOIN payments p ON p.order_id=o.id JOIN sandbox_charges c ON c.payment_id=p.id
  LEFT JOIN shipments s ON s.order_id=o.id AND s.state<>'cancelled'
- WHERE o.id=$1 AND ($2 OR f.owner_id=$3) FOR UPDATE OF o`, id, r.role != "guest", optionalID(r.user)).Scan(&o.ID, &o.Quote, &o.State, &o.Total.Currency, &o.Total.Party, &o.Total.Delivery, &o.Total.Grand, &o.Payment, &o.PaymentState, &o.Refunded, &o.Ship, &o.Tracking, &o.Carrier, &o.Shipment, &o.Recipient, &o.Address, &o.Email, &o.History, &o.Jobs)
+ WHERE o.id=$1 AND ($2 OR f.owner_id=$3) FOR UPDATE OF o`, id, r.role != "guest", optionalID(r.user)).Scan(&o.Logistics, &o.ID, &o.Quote, &o.State, &o.Total.Currency, &o.Total.Party, &o.Total.Delivery, &o.Total.Grand, &o.Payment, &o.PaymentState, &o.Refunded, &o.Ship, &o.Tracking, &o.Carrier, &o.Shipment, &o.Recipient, &o.Address, &o.Email, &o.History, &o.Jobs)
+	if err == nil && o.Logistics {
+		err = r.row(`select jsonb_agg(jsonb_build_object('shipmentId',shipment_id,'state',state,'revision',revision,'quantities',quantities) order by shipment_id),
+ coalesce(min(state),'') from order_shipments where order_id=$1`, id).Scan(&o.Shipments, &o.Fulfillment)
+	}
 	if r.role == "guest" {
 		o.Jobs = nil
 		if err == nil && o.State == "awaiting_payment" {

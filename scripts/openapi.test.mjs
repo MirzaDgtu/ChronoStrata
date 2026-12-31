@@ -6,6 +6,8 @@ import { parse } from 'yaml'
 const api = parse(readFileSync('packages/contracts/openapi.yaml', 'utf8'))
 const { schemas, parameters, securitySchemes, responses } = api.components
 
+test('delivery notification is documented',()=>assert.ok(schemas.NoticePage.properties.items.items.properties.topic.enum.includes("delivered")))
+
 test('version and operation catalog', () => {
   assert.equal(api.openapi, '3.1.0')
   assert.equal(api.servers[0].url, '/api/v1')

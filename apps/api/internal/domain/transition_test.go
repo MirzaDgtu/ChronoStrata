@@ -32,6 +32,7 @@ func TestValidateTransitionAllowed(t *testing.T) {
 		{name: "production starts", kind: KindOrder, actor: ActorOperator, from: OrderQueued, to: OrderInProduction},
 		{name: "quality control starts", kind: KindOrder, actor: ActorOperator, from: OrderInProduction, to: OrderQualityControl},
 		{name: "order is ready to ship", kind: KindOrder, actor: ActorOperator, from: OrderQualityControl, to: OrderReadyToShip},
+		{name: "confirmed pickup completes order", kind: KindOrder, actor: ActorSystem, from: OrderReadyToShip, to: OrderCompleted},
 		{name: "order ships", kind: KindOrder, actor: ActorOperator, from: OrderReadyToShip, to: OrderShipped},
 		{name: "delivery completes order", kind: KindOrder, actor: ActorProvider, from: OrderShipped, to: OrderCompleted},
 		{name: "late payment requires review", kind: KindOrder, actor: ActorSystem, from: OrderAwaitingPayment, to: OrderManualReview},

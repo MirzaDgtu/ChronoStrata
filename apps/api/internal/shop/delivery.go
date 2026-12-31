@@ -19,10 +19,12 @@ const logisticsMode = "logistics_v1"
 var needRPC = errors.New("logistics call required")
 
 type deliveryCall struct {
-	input   *v1.QuoteRequest
-	id      string
-	options []*v1.DeliveryOption
-	checked *v1.DeliveryOption
+	handover  *v1.HandoverRequest
+	confirmed bool
+	input     *v1.QuoteRequest
+	id        string
+	options   []*v1.DeliveryOption
+	checked   *v1.DeliveryOption
 }
 
 // finishRPC runs only after BeginFunc has rolled back the preflight transaction.
@@ -35,7 +37,10 @@ func (r *request) finishRPC() error {
 	defer c.Close()
 	client := v1.NewLogisticsClient(c)
 	d := &r.delivery
-	if d.id == "" {
+	if d.handover != nil {
+		_, err = client.ConfirmHandover(r.ctx, d.handover)
+		d.confirmed = err == nil
+	} else if d.id == "" {
 		var reply *v1.QuoteResponse
 		reply, err = client.Quote(r.ctx, d.input)
 		if err == nil {

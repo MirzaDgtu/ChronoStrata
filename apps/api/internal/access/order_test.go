@@ -244,6 +244,34 @@ func runOrder(t *testing.T, scenario string) {
 		if err := s.db.QueryRow(ctx, "select count(*) from payments").Scan(&count); err != nil || count != 1 {
 			t.Fatal("payment count", count, err)
 		}
+		if scenario == "delivery-handover" {
+			post("/operator/shipments/"+id+"/handover", op, map[string]int{"revision": 1}, 404)
+		}
+		if scenario == "delivery-release" {
+			tx, err := s.db.Begin(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := tx.Exec(ctx, "update reservations set state='released' where quote_id=$1", q); err != nil {
+				t.Fatal(err)
+			}
+			done := make(chan error, 1)
+			go func() {
+				for range 100 {
+					var waiting bool
+					if err := tx.QueryRow(ctx, "select exists(select from pg_stat_activity where pg_backend_pid()=any(pg_blocking_pids(pid)))").Scan(&waiting); err != nil || waiting {
+						break
+					}
+					time.Sleep(20 * time.Millisecond)
+				}
+				done <- tx.Commit(ctx)
+			}()
+			post(pay, guest, map[string]any{}, 409)
+			if err := <-done; err != nil {
+				t.Fatal(err)
+			}
+			return
+		}
 		if scenario == "delivery-link" {
 			token := strings.Split(order["paymentUrl"].(string), "#")[1]
 			post("/sandbox/confirm", "", map[string]string{"token": token}, 200)
@@ -487,6 +515,11 @@ func runOrder(t *testing.T, scenario string) {
 	}
 	post(quality, op, map[string]any{"approved": true, "reason": "no checks"}, 422)
 	post(quality, op, check, 200)
+	if scenario == "delivery-handover" {
+		post("/operator/shipments", op, map[string]string{"orderId": id}, 409)
+		pickupHandover(t, s, call, guest, op, id)
+		return
+	}
 	shipment := admin("shipments", map[string]string{"orderId": id})
 	if inspect()["shipmentId"] != shipment {
 		t.Fatal("missing shipment")
