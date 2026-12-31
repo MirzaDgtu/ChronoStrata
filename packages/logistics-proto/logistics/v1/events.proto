@@ -1,3 +1,30 @@
 syntax = "proto3";
 package logistics.v1;
 option go_package = "github.com/MirzaDgtu/ChronoStrata/packages/logistics-proto/gen/logistics/v1;v1";
+message Event {
+ string event_id=1;
+ int32 schema_version=2;
+ string order_id=3;
+ string aggregate_id=4;
+ int64 revision=5;
+ int64 occurred_at=6;
+ oneof payload {
+  FulfillmentRequested fulfillment_requested=7;
+  ShipmentStatus shipment_ready=8;
+  ShipmentStatus shipment_delivered=9;
+ }
+}
+message FulfillmentRequested {
+ string plan_id=1;
+ string option_id=2;
+ repeated Allocation allocations=3;
+}
+message Allocation {
+ string shipment_id=1;
+ map<string,int32> quantities=2;
+}
+message ShipmentStatus {
+ string shipment_id=1;
+ string plan_id=2;
+ string state=3;
+}

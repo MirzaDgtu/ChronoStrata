@@ -3,6 +3,8 @@ import { randomBytes } from 'node:crypto'
 import { createServer } from 'node:net'
 
 const env = { ...process.env, LOGISTICS_DB_PASSWORD: randomBytes(16).toString('hex') }
+env.LOGISTICS_TOKEN = randomBytes(32).toString('hex')
+env.DATABASE_URL = ''
 const project = 'cs-log-' + randomBytes(4).toString('hex')
 for (const key of ['POSTGRES_PORT', 'LOGISTICS_DB_PORT', 'KAFKA_PORT']) {
   const server = createServer()
@@ -16,12 +18,17 @@ env.TEST_LOGISTICS_DATABASE_URL = 'postgres://logistics:' + env.LOGISTICS_DB_PAS
 env.TEST_API_AS_LOGISTICS = env.TEST_LOGISTICS_DATABASE_URL.replace(env.LOGISTICS_DB_PORT + '/logistics', env.POSTGRES_PORT + '/chronostrata')
 env.TEST_DATABASE_URL = 'postgres://chronostrata:chronostrata@127.0.0.1:' + env.POSTGRES_PORT + '/chronostrata?sslmode=disable'
 env.KAFKA_BROKERS = '127.0.0.1:' + env.KAFKA_PORT
+env.DATABASE_URL = env.TEST_DATABASE_URL
 try {
   compose('build', 'logistics-migrate')
   compose('up', '-d', '--wait', 'postgres', 'logistics-api', 'logistics-worker')
   compose('restart', 'logistics-db')
   compose('up', '-d', '--wait', 'logistics-db')
+  run('go', '-C', 'apps/api', 'run', './cmd/migrate')
   run('go', '-C', 'apps/logistics', 'test', '-v', '-count=1', './...')
+  compose('restart', 'kafka')
+  compose('up', '-d', '--wait', 'kafka')
+  run('go', '-C', 'apps/api', 'test', '-v', '-count=1', './internal/logisticsbus')
 } finally {
   compose('stop')
 }

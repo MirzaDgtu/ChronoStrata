@@ -10,6 +10,7 @@ import (
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	reflect "reflect"
+	sync "sync"
 	unsafe "unsafe"
 )
 
@@ -20,19 +21,392 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
+type Event struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	EventId       string                 `protobuf:"bytes,1,opt,name=event_id,json=eventId,proto3" json:"event_id,omitempty"`
+	SchemaVersion int32                  `protobuf:"varint,2,opt,name=schema_version,json=schemaVersion,proto3" json:"schema_version,omitempty"`
+	OrderId       string                 `protobuf:"bytes,3,opt,name=order_id,json=orderId,proto3" json:"order_id,omitempty"`
+	AggregateId   string                 `protobuf:"bytes,4,opt,name=aggregate_id,json=aggregateId,proto3" json:"aggregate_id,omitempty"`
+	Revision      int64                  `protobuf:"varint,5,opt,name=revision,proto3" json:"revision,omitempty"`
+	OccurredAt    int64                  `protobuf:"varint,6,opt,name=occurred_at,json=occurredAt,proto3" json:"occurred_at,omitempty"`
+	// Types that are valid to be assigned to Payload:
+	//
+	//	*Event_FulfillmentRequested
+	//	*Event_ShipmentReady
+	//	*Event_ShipmentDelivered
+	Payload       isEvent_Payload `protobuf_oneof:"payload"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Event) Reset() {
+	*x = Event{}
+	mi := &file_logistics_v1_events_proto_msgTypes[0]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Event) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Event) ProtoMessage() {}
+
+func (x *Event) ProtoReflect() protoreflect.Message {
+	mi := &file_logistics_v1_events_proto_msgTypes[0]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Event.ProtoReflect.Descriptor instead.
+func (*Event) Descriptor() ([]byte, []int) {
+	return file_logistics_v1_events_proto_rawDescGZIP(), []int{0}
+}
+
+func (x *Event) GetEventId() string {
+	if x != nil {
+		return x.EventId
+	}
+	return ""
+}
+
+func (x *Event) GetSchemaVersion() int32 {
+	if x != nil {
+		return x.SchemaVersion
+	}
+	return 0
+}
+
+func (x *Event) GetOrderId() string {
+	if x != nil {
+		return x.OrderId
+	}
+	return ""
+}
+
+func (x *Event) GetAggregateId() string {
+	if x != nil {
+		return x.AggregateId
+	}
+	return ""
+}
+
+func (x *Event) GetRevision() int64 {
+	if x != nil {
+		return x.Revision
+	}
+	return 0
+}
+
+func (x *Event) GetOccurredAt() int64 {
+	if x != nil {
+		return x.OccurredAt
+	}
+	return 0
+}
+
+func (x *Event) GetPayload() isEvent_Payload {
+	if x != nil {
+		return x.Payload
+	}
+	return nil
+}
+
+func (x *Event) GetFulfillmentRequested() *FulfillmentRequested {
+	if x != nil {
+		if x, ok := x.Payload.(*Event_FulfillmentRequested); ok {
+			return x.FulfillmentRequested
+		}
+	}
+	return nil
+}
+
+func (x *Event) GetShipmentReady() *ShipmentStatus {
+	if x != nil {
+		if x, ok := x.Payload.(*Event_ShipmentReady); ok {
+			return x.ShipmentReady
+		}
+	}
+	return nil
+}
+
+func (x *Event) GetShipmentDelivered() *ShipmentStatus {
+	if x != nil {
+		if x, ok := x.Payload.(*Event_ShipmentDelivered); ok {
+			return x.ShipmentDelivered
+		}
+	}
+	return nil
+}
+
+type isEvent_Payload interface {
+	isEvent_Payload()
+}
+
+type Event_FulfillmentRequested struct {
+	FulfillmentRequested *FulfillmentRequested `protobuf:"bytes,7,opt,name=fulfillment_requested,json=fulfillmentRequested,proto3,oneof"`
+}
+
+type Event_ShipmentReady struct {
+	ShipmentReady *ShipmentStatus `protobuf:"bytes,8,opt,name=shipment_ready,json=shipmentReady,proto3,oneof"`
+}
+
+type Event_ShipmentDelivered struct {
+	ShipmentDelivered *ShipmentStatus `protobuf:"bytes,9,opt,name=shipment_delivered,json=shipmentDelivered,proto3,oneof"`
+}
+
+func (*Event_FulfillmentRequested) isEvent_Payload() {}
+
+func (*Event_ShipmentReady) isEvent_Payload() {}
+
+func (*Event_ShipmentDelivered) isEvent_Payload() {}
+
+type FulfillmentRequested struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	PlanId        string                 `protobuf:"bytes,1,opt,name=plan_id,json=planId,proto3" json:"plan_id,omitempty"`
+	OptionId      string                 `protobuf:"bytes,2,opt,name=option_id,json=optionId,proto3" json:"option_id,omitempty"`
+	Allocations   []*Allocation          `protobuf:"bytes,3,rep,name=allocations,proto3" json:"allocations,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *FulfillmentRequested) Reset() {
+	*x = FulfillmentRequested{}
+	mi := &file_logistics_v1_events_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FulfillmentRequested) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FulfillmentRequested) ProtoMessage() {}
+
+func (x *FulfillmentRequested) ProtoReflect() protoreflect.Message {
+	mi := &file_logistics_v1_events_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FulfillmentRequested.ProtoReflect.Descriptor instead.
+func (*FulfillmentRequested) Descriptor() ([]byte, []int) {
+	return file_logistics_v1_events_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *FulfillmentRequested) GetPlanId() string {
+	if x != nil {
+		return x.PlanId
+	}
+	return ""
+}
+
+func (x *FulfillmentRequested) GetOptionId() string {
+	if x != nil {
+		return x.OptionId
+	}
+	return ""
+}
+
+func (x *FulfillmentRequested) GetAllocations() []*Allocation {
+	if x != nil {
+		return x.Allocations
+	}
+	return nil
+}
+
+type Allocation struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ShipmentId    string                 `protobuf:"bytes,1,opt,name=shipment_id,json=shipmentId,proto3" json:"shipment_id,omitempty"`
+	Quantities    map[string]int32       `protobuf:"bytes,2,rep,name=quantities,proto3" json:"quantities,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"varint,2,opt,name=value"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Allocation) Reset() {
+	*x = Allocation{}
+	mi := &file_logistics_v1_events_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Allocation) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Allocation) ProtoMessage() {}
+
+func (x *Allocation) ProtoReflect() protoreflect.Message {
+	mi := &file_logistics_v1_events_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Allocation.ProtoReflect.Descriptor instead.
+func (*Allocation) Descriptor() ([]byte, []int) {
+	return file_logistics_v1_events_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *Allocation) GetShipmentId() string {
+	if x != nil {
+		return x.ShipmentId
+	}
+	return ""
+}
+
+func (x *Allocation) GetQuantities() map[string]int32 {
+	if x != nil {
+		return x.Quantities
+	}
+	return nil
+}
+
+type ShipmentStatus struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ShipmentId    string                 `protobuf:"bytes,1,opt,name=shipment_id,json=shipmentId,proto3" json:"shipment_id,omitempty"`
+	PlanId        string                 `protobuf:"bytes,2,opt,name=plan_id,json=planId,proto3" json:"plan_id,omitempty"`
+	State         string                 `protobuf:"bytes,3,opt,name=state,proto3" json:"state,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ShipmentStatus) Reset() {
+	*x = ShipmentStatus{}
+	mi := &file_logistics_v1_events_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ShipmentStatus) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ShipmentStatus) ProtoMessage() {}
+
+func (x *ShipmentStatus) ProtoReflect() protoreflect.Message {
+	mi := &file_logistics_v1_events_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ShipmentStatus.ProtoReflect.Descriptor instead.
+func (*ShipmentStatus) Descriptor() ([]byte, []int) {
+	return file_logistics_v1_events_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *ShipmentStatus) GetShipmentId() string {
+	if x != nil {
+		return x.ShipmentId
+	}
+	return ""
+}
+
+func (x *ShipmentStatus) GetPlanId() string {
+	if x != nil {
+		return x.PlanId
+	}
+	return ""
+}
+
+func (x *ShipmentStatus) GetState() string {
+	if x != nil {
+		return x.State
+	}
+	return ""
+}
+
 var File_logistics_v1_events_proto protoreflect.FileDescriptor
 
 const file_logistics_v1_events_proto_rawDesc = "" +
 	"\n" +
-	"\x19logistics/v1/events.proto\x12\flogistics.v1BPZNgithub.com/MirzaDgtu/ChronoStrata/packages/logistics-proto/gen/logistics/v1;v1b\x06proto3"
+	"\x19logistics/v1/events.proto\x12\flogistics.v1\"\xc0\x03\n" +
+	"\x05Event\x12\x19\n" +
+	"\bevent_id\x18\x01 \x01(\tR\aeventId\x12%\n" +
+	"\x0eschema_version\x18\x02 \x01(\x05R\rschemaVersion\x12\x19\n" +
+	"\border_id\x18\x03 \x01(\tR\aorderId\x12!\n" +
+	"\faggregate_id\x18\x04 \x01(\tR\vaggregateId\x12\x1a\n" +
+	"\brevision\x18\x05 \x01(\x03R\brevision\x12\x1f\n" +
+	"\voccurred_at\x18\x06 \x01(\x03R\n" +
+	"occurredAt\x12Y\n" +
+	"\x15fulfillment_requested\x18\a \x01(\v2\".logistics.v1.FulfillmentRequestedH\x00R\x14fulfillmentRequested\x12E\n" +
+	"\x0eshipment_ready\x18\b \x01(\v2\x1c.logistics.v1.ShipmentStatusH\x00R\rshipmentReady\x12M\n" +
+	"\x12shipment_delivered\x18\t \x01(\v2\x1c.logistics.v1.ShipmentStatusH\x00R\x11shipmentDeliveredB\t\n" +
+	"\apayload\"\x88\x01\n" +
+	"\x14FulfillmentRequested\x12\x17\n" +
+	"\aplan_id\x18\x01 \x01(\tR\x06planId\x12\x1b\n" +
+	"\toption_id\x18\x02 \x01(\tR\boptionId\x12:\n" +
+	"\vallocations\x18\x03 \x03(\v2\x18.logistics.v1.AllocationR\vallocations\"\xb6\x01\n" +
+	"\n" +
+	"Allocation\x12\x1f\n" +
+	"\vshipment_id\x18\x01 \x01(\tR\n" +
+	"shipmentId\x12H\n" +
+	"\n" +
+	"quantities\x18\x02 \x03(\v2(.logistics.v1.Allocation.QuantitiesEntryR\n" +
+	"quantities\x1a=\n" +
+	"\x0fQuantitiesEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\x05R\x05value:\x028\x01\"`\n" +
+	"\x0eShipmentStatus\x12\x1f\n" +
+	"\vshipment_id\x18\x01 \x01(\tR\n" +
+	"shipmentId\x12\x17\n" +
+	"\aplan_id\x18\x02 \x01(\tR\x06planId\x12\x14\n" +
+	"\x05state\x18\x03 \x01(\tR\x05stateBPZNgithub.com/MirzaDgtu/ChronoStrata/packages/logistics-proto/gen/logistics/v1;v1b\x06proto3"
 
-var file_logistics_v1_events_proto_goTypes = []any{}
+var (
+	file_logistics_v1_events_proto_rawDescOnce sync.Once
+	file_logistics_v1_events_proto_rawDescData []byte
+)
+
+func file_logistics_v1_events_proto_rawDescGZIP() []byte {
+	file_logistics_v1_events_proto_rawDescOnce.Do(func() {
+		file_logistics_v1_events_proto_rawDescData = protoimpl.X.CompressGZIP(unsafe.Slice(unsafe.StringData(file_logistics_v1_events_proto_rawDesc), len(file_logistics_v1_events_proto_rawDesc)))
+	})
+	return file_logistics_v1_events_proto_rawDescData
+}
+
+var file_logistics_v1_events_proto_msgTypes = make([]protoimpl.MessageInfo, 5)
+var file_logistics_v1_events_proto_goTypes = []any{
+	(*Event)(nil),                // 0: logistics.v1.Event
+	(*FulfillmentRequested)(nil), // 1: logistics.v1.FulfillmentRequested
+	(*Allocation)(nil),           // 2: logistics.v1.Allocation
+	(*ShipmentStatus)(nil),       // 3: logistics.v1.ShipmentStatus
+	nil,                          // 4: logistics.v1.Allocation.QuantitiesEntry
+}
 var file_logistics_v1_events_proto_depIdxs = []int32{
-	0, // [0:0] is the sub-list for method output_type
-	0, // [0:0] is the sub-list for method input_type
-	0, // [0:0] is the sub-list for extension type_name
-	0, // [0:0] is the sub-list for extension extendee
-	0, // [0:0] is the sub-list for field type_name
+	1, // 0: logistics.v1.Event.fulfillment_requested:type_name -> logistics.v1.FulfillmentRequested
+	3, // 1: logistics.v1.Event.shipment_ready:type_name -> logistics.v1.ShipmentStatus
+	3, // 2: logistics.v1.Event.shipment_delivered:type_name -> logistics.v1.ShipmentStatus
+	2, // 3: logistics.v1.FulfillmentRequested.allocations:type_name -> logistics.v1.Allocation
+	4, // 4: logistics.v1.Allocation.quantities:type_name -> logistics.v1.Allocation.QuantitiesEntry
+	5, // [5:5] is the sub-list for method output_type
+	5, // [5:5] is the sub-list for method input_type
+	5, // [5:5] is the sub-list for extension type_name
+	5, // [5:5] is the sub-list for extension extendee
+	0, // [0:5] is the sub-list for field type_name
 }
 
 func init() { file_logistics_v1_events_proto_init() }
@@ -40,18 +414,24 @@ func file_logistics_v1_events_proto_init() {
 	if File_logistics_v1_events_proto != nil {
 		return
 	}
+	file_logistics_v1_events_proto_msgTypes[0].OneofWrappers = []any{
+		(*Event_FulfillmentRequested)(nil),
+		(*Event_ShipmentReady)(nil),
+		(*Event_ShipmentDelivered)(nil),
+	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_logistics_v1_events_proto_rawDesc), len(file_logistics_v1_events_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   0,
+			NumMessages:   5,
 			NumExtensions: 0,
 			NumServices:   0,
 		},
 		GoTypes:           file_logistics_v1_events_proto_goTypes,
 		DependencyIndexes: file_logistics_v1_events_proto_depIdxs,
+		MessageInfos:      file_logistics_v1_events_proto_msgTypes,
 	}.Build()
 	File_logistics_v1_events_proto = out.File
 	file_logistics_v1_events_proto_goTypes = nil
