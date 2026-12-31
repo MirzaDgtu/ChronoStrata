@@ -1,9 +1,10 @@
 FROM golang:1.27.5-alpine@sha256:8a75a689dd0c842764e6df05ff6d8a06fd2c2824f3668352f747bef28e6b39fa AS build
-WORKDIR /src
-COPY go.mod go.sum ./
+WORKDIR /src/apps/api
+COPY packages/logistics-proto /src/packages/logistics-proto
+COPY apps/api/go.* ./
 RUN go mod download
-COPY cmd ./cmd
-COPY internal ./internal
+COPY apps/api/cmd ./cmd
+COPY apps/api/internal ./internal
 RUN --mount=type=cache,target=/root/.cache/go-build \
     GOOS=wasip1 GOARCH=wasm go build -trimpath -o /out/bin/geometry.wasm ./cmd/geometry
 RUN --mount=type=cache,target=/root/.cache/go-build \

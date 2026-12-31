@@ -64,10 +64,10 @@
 
 **Интерфейс:** `Quote(QuoteRequest) returns (QuoteResponse)`, `ValidateOption(ValidateOptionRequest) returns (DeliveryOption)`. Запрос содержит origin_id, production_quote_id, ревизию, назначение, готовность, позиции и размеры. Ответ содержит варианты с option_id, method, carrier, channel, tariff_version, currency, customer_amount, valid_until, delivery_from, delivery_to и признаком review_required. Внутренние затраты остаются в Logistics.
 
-- [ ] Написать `TestPickupQuote` для фикстуры с нулевым тарифом, `TestExpiredOption` для границы `now == valid_until` и `TestQuoteDeadline` для зависшего сервера. Проверить `customer_amount == 0`, отказ при истечении срока и код DeadlineExceeded соответственно. Зафиксировать отсутствие требуемых методов.
-- [ ] Реализовать неизменяемый снимок предложения с привязкой к версии входных данных. Разделить способ получения, перевозчика и канал. Для pickup достаточно активной точки выдачи, для courier нужен обслуживаемый адрес, для ПВЗ — идентификатор точки конкретного оператора.
-- [ ] Добавить генерацию `make logistics-generate` с фиксированными версиями инструментов. Проверить повторную генерацию без различий, отклонение запроса без сервисных полномочий и передачу deadline из API.
-- [ ] Выполнить `go -C apps/logistics test ./internal/quote` и `go -C apps/api test ./internal/logistics`. Оба пакета должны дать ok. Зафиксировать контракт и тесты.
+- [x] Написать `TestPickupQuote` для фикстуры с нулевым тарифом, `TestExpiredOption` для границы `now == valid_until` и `TestQuoteDeadline` для зависшего сервера. Проверить `customer_amount == 0`, отказ при истечении срока и код DeadlineExceeded соответственно. Зафиксировать отсутствие требуемых методов.
+- [x] Реализовать неизменяемый снимок предложения с привязкой к версии входных данных. Разделить способ получения, перевозчика и канал. Для pickup достаточно активной точки выдачи, для courier нужен обслуживаемый адрес, для ПВЗ — идентификатор точки конкретного оператора.
+- [x] Добавить генерацию `make logistics-generate` с фиксированными версиями инструментов. Проверить повторную генерацию без различий, отклонение запроса без сервисных полномочий и передачу deadline из API.
+- [x] Выполнить `go -C apps/logistics test ./internal/quote` и `go -C apps/api test ./internal/logistics`. Оба пакета должны дать ok. Зафиксировать контракт и тесты.
 
 ### 3. Перенос событий между двумя БД
 

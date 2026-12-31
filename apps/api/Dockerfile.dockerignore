@@ -1,0 +1,7 @@
+**
+!apps/api/go.*
+!apps/api/cmd/**
+!apps/api/internal/**
+!packages/logistics-proto/**
+**/*_test.go
+**/.env*

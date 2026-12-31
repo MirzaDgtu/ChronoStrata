@@ -3,6 +3,9 @@ package server
 import (
 	"context"
 	"github.com/MirzaDgtu/ChronoStrata/apps/logistics/internal/postgres"
+	"github.com/MirzaDgtu/ChronoStrata/apps/logistics/internal/quote"
+	v1 "github.com/MirzaDgtu/ChronoStrata/packages/logistics-proto/gen/logistics/v1"
+	"google.golang.org/grpc"
 	"log/slog"
 	"net"
 	"net/http"
@@ -21,6 +24,21 @@ func Run(worker bool) error {
 		return err
 	}
 	defer db.Close()
+	if !worker {
+		listener, err := net.Listen("tcp", os.Getenv("LOGISTICS_GRPC_ADDR"))
+		if err != nil {
+			return err
+		}
+		rpc := grpc.NewServer(grpc.UnaryInterceptor(quote.Authorize(os.Getenv("LOGISTICS_TOKEN"))))
+		v1.RegisterLogisticsServer(rpc, &quote.Service{DB: db})
+		defer rpc.Stop()
+		go func() {
+			if err := rpc.Serve(listener); err != nil {
+				slog.Error("grpc listener failed")
+				cancel()
+			}
+		}()
+	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /readyz", func(w http.ResponseWriter, r *http.Request) {
 		c, stop := context.WithTimeout(r.Context(), time.Second)

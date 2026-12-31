@@ -1,0 +1,45 @@
+syntax = "proto3";
+package logistics.v1;
+option go_package = "github.com/MirzaDgtu/ChronoStrata/packages/logistics-proto/gen/logistics/v1;v1";
+
+service Logistics {
+ rpc Quote(QuoteRequest) returns (QuoteResponse);
+ rpc ValidateOption(ValidateOptionRequest) returns (DeliveryOption);
+}
+message Item {
+ string part_id=1;
+ int32 quantity=2;
+ int32 x=3;
+ int32 y=4;
+ int32 z=5;
+ int64 grams=6;
+}
+message QuoteRequest {
+ string origin_id=1;
+ string production_quote_id=2;
+ int64 revision=3;
+ string destination=4;
+ int64 ready_at=5; // UTC Unix seconds
+ repeated Item items=6;
+ string method=7;
+ string carrier=8;
+ string point_id=9;
+}
+message QuoteResponse { repeated DeliveryOption options=1; }
+message DeliveryOption {
+ string option_id=1;
+ string method=2;
+ string carrier=3;
+ string channel=4;
+ string tariff_version=5;
+ string currency=6;
+ int64 customer_amount=7;
+ int64 valid_until=8; // UTC Unix seconds, exclusive
+ int64 delivery_from=9;
+ int64 delivery_to=10;
+ bool review_required=11;
+}
+message ValidateOptionRequest {
+ string option_id=1;
+ QuoteRequest input=2;
+}

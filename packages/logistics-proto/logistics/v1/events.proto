@@ -1,0 +1,3 @@
+syntax = "proto3";
+package logistics.v1;
+option go_package = "github.com/MirzaDgtu/ChronoStrata/packages/logistics-proto/gen/logistics/v1;v1";

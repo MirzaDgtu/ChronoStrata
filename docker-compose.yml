@@ -25,10 +25,14 @@ services:
   api:
     restart: unless-stopped
     profiles: ["app"]
-    build: ./apps/api
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
     ports:
       - "127.0.0.1:${API_PORT:-58080}:8080"
     environment:
+      LOGISTICS_TARGET: logistics-api:9090
+      LOGISTICS_TOKEN: ${LOGISTICS_TOKEN:-}
       DATABASE_URL: postgres://chronostrata:chronostrata@postgres:5432/chronostrata?sslmode=disable
       S3_ENDPOINT: s3:9000
       S3_TLS: "false"
@@ -166,6 +170,7 @@ services:
     environment: &logistics-env
       LOGISTICS_DATABASE_URL: postgres://logistics:${LOGISTICS_DB_PASSWORD:-local-logistics}@logistics-db:5432/logistics?sslmode=disable
       LOGISTICS_GRPC_ADDR: ":9090"
+      LOGISTICS_TOKEN: ${LOGISTICS_TOKEN:-}
       KAFKA_BROKERS: kafka:9092
     depends_on:
       logistics-db:
