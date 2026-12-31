@@ -110,6 +110,10 @@ integration: up geometry
 generate:
 	npm run api:generate
 
+.PHONY: logistics-integration
+logistics-integration:
+	node scripts/logistics-integration.mjs
+
 .PHONY: drill
 drill:
 	node scripts/drill.mjs

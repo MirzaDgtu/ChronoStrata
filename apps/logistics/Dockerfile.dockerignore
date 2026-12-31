@@ -1,0 +1,5 @@
+**
+!apps/logistics/go.*
+!apps/logistics/cmd/**
+!apps/logistics/internal/**
+!packages/logistics-proto/**

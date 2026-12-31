@@ -1,0 +1,27 @@
+import { execFileSync } from 'node:child_process'
+import { randomBytes } from 'node:crypto'
+import { createServer } from 'node:net'
+
+const env = { ...process.env, LOGISTICS_DB_PASSWORD: randomBytes(16).toString('hex') }
+const project = 'cs-log-' + randomBytes(4).toString('hex')
+for (const key of ['POSTGRES_PORT', 'LOGISTICS_DB_PORT', 'KAFKA_PORT']) {
+  const server = createServer()
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
+  env[key] = String(server.address().port)
+  await new Promise(resolve => server.close(resolve))
+}
+const run = (file, ...args) => execFileSync(file, args, { env, stdio: 'inherit' })
+const compose = (...args) => run('docker', 'compose', '-p', project, '--profile', 'logistics', ...args)
+env.TEST_LOGISTICS_DATABASE_URL = 'postgres://logistics:' + env.LOGISTICS_DB_PASSWORD + '@127.0.0.1:' + env.LOGISTICS_DB_PORT + '/logistics?sslmode=disable'
+env.TEST_API_AS_LOGISTICS = env.TEST_LOGISTICS_DATABASE_URL.replace(env.LOGISTICS_DB_PORT + '/logistics', env.POSTGRES_PORT + '/chronostrata')
+env.TEST_DATABASE_URL = 'postgres://chronostrata:chronostrata@127.0.0.1:' + env.POSTGRES_PORT + '/chronostrata?sslmode=disable'
+env.KAFKA_BROKERS = '127.0.0.1:' + env.KAFKA_PORT
+try {
+  compose('build', 'logistics-migrate')
+  compose('up', '-d', '--wait', 'postgres', 'logistics-api', 'logistics-worker')
+  compose('restart', 'logistics-db')
+  compose('up', '-d', '--wait', 'logistics-db')
+  run('go', '-C', 'apps/logistics', 'test', '-v', '-count=1', './...')
+} finally {
+  compose('stop')
+}
